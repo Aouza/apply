@@ -2,7 +2,7 @@
    Recusa as fontes de produção, salvo ALLOW_PRODUCTION_SCHEMA_APPLY=yes (não recomendado: entregue o plano para revisão). */
 import { createInterface } from 'node:readline/promises';
 import { actionsToUpdatePayload, computePlan } from '../src/lib/notion/schema-plan';
-import { PRODUCTION_DATA_SOURCES, loadEnv, provider, readSchemas } from './_env';
+import { PRODUCTION_DATA_SOURCES, loadEnv, provider, readSchemas } from './_env.mts';
  
 import { Client } from '@notionhq/client';
 

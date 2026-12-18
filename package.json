@@ -10,9 +10,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "schema:check": "tsx scripts/schema-check.ts",
-    "schema:plan": "tsx scripts/schema-plan.ts",
-    "schema:apply": "tsx scripts/schema-apply.ts"
+    "schema:check": "tsx scripts/schema-check.mts",
+    "schema:plan": "tsx scripts/schema-plan.mts",
+    "schema:apply": "tsx scripts/schema-apply.mts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.22",

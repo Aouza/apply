@@ -1,6 +1,6 @@
 /* Somente leitura. Mostra campos encontrados/ausentes por fonte. */
 import { EXPECTED_TODAY, FIELD_DEFS, buildFieldMap, type FieldKey } from '../src/lib/notion/fields';
-import { loadEnv, readSchemas } from './_env';
+import { loadEnv, readSchemas } from './_env.mts';
 
 loadEnv();
 const res = await readSchemas();

@@ -1,6 +1,6 @@
 /* Somente leitura. Gera o plano aditivo (spec §10) para revisão. Não escreve. */
 import { computePlan } from '../src/lib/notion/schema-plan';
-import { loadEnv, readSchemas } from './_env';
+import { loadEnv, readSchemas } from './_env.mts';
 
 loadEnv();
 const res = await readSchemas();
