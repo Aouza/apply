@@ -38,7 +38,7 @@ export function detectDuplicates(input: JobRecord[]): { records: JobRecord[]; gr
     const m = refs.get(a.pageId) ?? new Map<string, DuplicateRef>();
     const prev = m.get(b.pageId);
     if (!prev || (prev.strength === 'review' && strength === 'strong')) {
-      m.set(b.pageId, { pageId: b.pageId, title: b.title, company: b.company, collection: b.collection, notionUrl: b.notionUrl, strength, reason });
+      m.set(b.pageId, { pageId: b.pageId, title: b.title, company: b.company, notionUrl: b.notionUrl, strength, reason });
     }
     refs.set(a.pageId, m);
   };

@@ -1,153 +1,153 @@
-import { actionsToUpdatePayload, computePlan } from './schema-plan';
+import { PLAN_SPECS } from './schema-plan';
 import type { DataSourceSchema, NotionBlock, NotionPage, NotionProperty, NotionProvider, SchemaProperty } from './types';
 
-/** Dados 100% fictícios. Empresas, vagas e links não existem. */
-export const DEMO_IDS = {
-  frontend: '11111111-1111-4111-8111-111111111111',
-  fullstack: '22222222-2222-4222-8222-222222222222',
-  future: '33333333-3333-4333-8333-333333333333',
-  mobile: '44444444-4444-4444-8444-444444444444',
-  senior: '55555555-5555-4555-8555-555555555555',
-} as const;
+/** Dados 100% fictícios. Empresas, vagas e links não existem. Mesmo formato da base central real. */
+export const DEMO_DATA_SOURCE_ID = '11111111-1111-4111-8111-111111111111';
 
-const sel = (name: string | null): NotionProperty => ({ type: 'select', select: name ? { name } : null });
-const rt = (s: string | null): NotionProperty => ({ type: 'rich_text', rich_text: s ? [{ plain_text: s }] : [] });
-const title = (s: string): NotionProperty => ({ type: 'title', title: [{ plain_text: s }] });
-const url = (s: string | null): NotionProperty => ({ type: 'url', url: s });
-const date = (s: string | null): NotionProperty => ({ type: 'date', date: s ? { start: s } : null });
-const chk = (b: boolean): NotionProperty => ({ type: 'checkbox', checkbox: b });
+const opts = (name: string) => PLAN_SPECS.find((s) => s.name === name)?.options;
 
-function schemaOf(id: string, name: string, defs: Record<string, [string, string[]?]>): DataSourceSchema {
+/** Esquema da base central (igual ao de produção, após a preparação de 18/12). */
+export function demoSchema(): DataSourceSchema {
+  const defs: Record<string, [string, string[]?]> = {
+    Vaga: ['title'], Empresa: ['rich_text'], Identificador: ['rich_text'], Link: ['url'], Fonte: ['url'], Stack: ['rich_text'],
+    Contrato: ['select', ['CLT', 'PJ', 'PJ ou cooperado', 'Não informado']],
+    Modalidade: ['select', ['Remoto', 'Híbrido', 'Presencial', 'Não informada', 'A esclarecer']],
+    Área: ['multi_select', opts('Área')], Senioridade: ['select', opts('Senioridade')],
+    'Etapa da candidatura': ['select', opts('Etapa da candidatura')],
+    'Disponibilidade da vaga': ['select', opts('Disponibilidade da vaga')],
+    'Fila de trabalho': ['select', opts('Fila de trabalho')],
+    'Origem do registro': ['select', ['Histórico', 'Mapeamento']], 'Motivo da organização': ['rich_text'], 'Organizado em': ['date'],
+    'Confirmação da candidatura': ['rich_text'], 'Verificada em': ['date'], 'Evidência de disponibilidade': ['url'],
+    'Não reenviar': ['checkbox'], 'Data de envio': ['date'], 'Próxima ação': ['rich_text'], 'Observações e próxima ação': ['rich_text'],
+    'Restrições e lacunas': ['rich_text'], 'Backend obrigatório': ['checkbox'], 'Também exige web': ['select', ['Sim', 'Diferencial', 'Não mencionado', 'A confirmar']],
+    'Atualização do registro': ['date'], 'Última checagem': ['date'],
+    'Motivos de pendência': ['multi_select', opts('Motivos de pendência')], 'Depende de': ['select', opts('Depende de')],
+    'Detalhe da pendência': ['rich_text'], 'Link da pendência': ['url'],
+    'Atuação web': ['select', opts('Atuação web')], 'Atuação mobile': ['select', opts('Atuação mobile')], 'React web na vaga': ['select', opts('React web na vaga')],
+    // legados (apenas histórico)
+    Status: ['select', ['Enviada', 'Inscrição existente', 'Entrevista', 'Contato recebido', 'Cadastro incompleto', 'Encerrada', 'Descartada']],
+    Nível: ['select', ['Pleno', 'Sênior']], Perfil: ['select', ['Front-end', 'Full Stack']], Disponibilidade: ['select', ['Aberta confirmada', 'A verificar']],
+    'Situação da pesquisa': ['select', ['A verificar', 'Encerrada']], 'Motivo para acompanhar': ['select', ['Vaga encerrada']],
+  };
   const properties: Record<string, SchemaProperty> = {};
   let i = 0;
-  for (const [n, [type, options]] of Object.entries(defs)) properties[n] = { id: `p${i++}`, name: n, type, options };
-  return { id, title: name, properties };
+  for (const [name, [type, options]] of Object.entries(defs)) properties[name] = { id: `p${i++}`, name, type, options };
+  return { id: DEMO_DATA_SOURCE_ID, title: 'Vagas — base central (demo)', properties };
 }
 
-const CONTRACTS = ['CLT', 'PJ', 'PJ ou cooperado', 'Não informado'];
-const MODES = ['Remoto', 'Híbrido', 'Presencial', 'Não informada', 'A esclarecer'];
-const LEGACY_STATUS = ['Enviada', 'Inscrição existente', 'Entrevista', 'Contato recebido', 'Cadastro incompleto', 'Confirmação pendente', 'Não avançou', 'Encerrada', 'Congelada', 'Banco de talentos', 'Descartada', 'A verificar'];
-const LEVELS = ['Pleno', 'Pleno/Sênior', 'Júnior/Pleno', 'A confirmar'];
+const sel = (n: string | null | undefined): NotionProperty => ({ type: 'select', select: n ? { name: n } : null });
+const multi = (xs: string[] | undefined): NotionProperty => ({ type: 'multi_select', multi_select: (xs ?? []).map((name) => ({ name })) });
+const rt = (s: string | null | undefined): NotionProperty => ({ type: 'rich_text', rich_text: s ? [{ plain_text: s }] : [] });
+const url = (s: string | null | undefined): NotionProperty => ({ type: 'url', url: s ?? null });
+const date = (s: string | null | undefined): NotionProperty => ({ type: 'date', date: s ? { start: s } : null });
+const chk = (b: boolean | undefined): NotionProperty => ({ type: 'checkbox', checkbox: b === true });
 
-const MAPPING_PROPS: Record<string, [string, string[]?]> = {
-  Vaga: ['title'], Empresa: ['rich_text'], Identificador: ['rich_text'], Link: ['url'], Fonte: ['url'], Stack: ['rich_text'],
-  Nível: ['select', ['Pleno', 'Pleno/Sênior', 'Sênior', 'Especialista', 'Liderança', 'A confirmar']],
-  Perfil: ['select', ['Front-end', 'Mobile', 'Web e Mobile']], Modalidade: ['select', ['Remoto', 'Híbrido', 'Presencial', 'A esclarecer']],
-  Contrato: ['select', ['CLT', 'PJ', 'Não informado']], 'Observações e próxima ação': ['rich_text'], 'Última checagem': ['date'],
-  'Situação da pesquisa': ['select', ['A verificar', 'Restrição identificada', 'Banco de talentos', 'Encerrada']],
-  'Backend obrigatório': ['checkbox'], 'Também exige web': ['select', ['Sim', 'Diferencial', 'Não mencionado', 'A confirmar']], 'Restrições e lacunas': ['rich_text'],
-};
-
-const SCHEMAS: Record<keyof typeof DEMO_IDS, DataSourceSchema> = {
-  // Modo legado: sem Stack/Nível/Perfil/Disponibilidade e sem campos novos.
-  frontend: schemaOf(DEMO_IDS.frontend, 'Controle de candidaturas (demo)', {
-    Vaga: ['title'], Empresa: ['rich_text'], Identificador: ['rich_text'], Link: ['url'],
-    Status: ['select', LEGACY_STATUS], Modalidade: ['select', MODES], Contrato: ['select', CONTRACTS],
-    'Próxima ação': ['rich_text'], 'Não reenviar': ['checkbox'], 'Data de envio': ['date'], 'Atualização do registro': ['date'],
-  }),
-  fullstack: schemaOf(DEMO_IDS.fullstack, 'Full Stack — vagas mapeadas (demo)', {
-    Vaga: ['title'], Empresa: ['rich_text'], Identificador: ['rich_text'], Link: ['url'], Fonte: ['rich_text'],
-    Stack: ['rich_text'], Nível: ['select', LEVELS], Perfil: ['select', ['Full Stack']], Modalidade: ['select', MODES], Contrato: ['select', CONTRACTS],
-    'Observações e próxima ação': ['rich_text'], 'Última checagem': ['date'], Disponibilidade: ['select', ['Aberta confirmada']],
-    'Situação da pesquisa': ['select', ['Histórico de candidatura', 'A verificar', 'Encerrada', 'Restrição identificada']],
-    Status: ['select', LEGACY_STATUS], 'Próxima ação': ['rich_text'], 'Não reenviar': ['checkbox'], 'Atualização do registro': ['date'],
-    'Motivo para acompanhar': ['select', ['Vaga encerrada', 'Abertura não confirmada', 'Condições a avaliar']],
-  }),
-  future: schemaOf(DEMO_IDS.future, 'Mapa de empresas (demo)', {
-    Vaga: ['title'], Empresa: ['rich_text'], Link: ['url'], Fonte: ['rich_text'], Perfil: ['select', ['Front-end', 'Full Stack', 'A confirmar']],
-    Nível: ['select', LEVELS], Stack: ['rich_text'], Modalidade: ['select', MODES], Contrato: ['select', CONTRACTS],
-    'Motivo para acompanhar': ['select', ['Vaga encerrada', 'Abertura não confirmada', 'Condições a avaliar']],
-    'Situação da pesquisa': ['select', ['Histórico de candidatura', 'A verificar', 'Encerrada', 'Restrição identificada']],
-    'Observações e próxima ação': ['rich_text'], 'Última checagem': ['date'],
-  }),
-  mobile: schemaOf(DEMO_IDS.mobile, 'Mobile React Native — vagas mapeadas (demo)', MAPPING_PROPS),
-  senior: schemaOf(DEMO_IDS.senior, 'Sênior — Front-end e Mobile React (demo)', MAPPING_PROPS),
-};
-
-let n = 0;
-const pid = () => `aaaaaaaa-0000-4000-8000-${String(++n).padStart(12, '0')}`;
-function page(ds: keyof typeof DEMO_IDS, props: Record<string, NotionProperty>, edited = '2026-12-10T12:00:00.000Z'): NotionPage {
-  const id = pid();
-  return { id, url: `https://www.notion.so/demo-${id.replace(/-/g, '')}`, last_edited_time: edited, parent: { type: 'data_source_id', data_source_id: DEMO_IDS[ds] }, properties: props };
+export interface DemoSpec {
+  title: string; company: string; identifier?: string; link?: string | null; source?: string | null; stack?: string;
+  areas?: string[]; seniority?: string; availability?: string; stage?: string; queue?: string;
+  reasons?: string[]; dependsOn?: string; detail?: string; detailUrl?: string;
+  web?: string; mobile?: string; react?: string;
+  doNotResubmit?: boolean; appliedOn?: string; confirmation?: string;
+  mode?: string; contract?: string; notes?: string; nextAction?: string; verifiedAt?: string; lastChecked?: string; operationalUpdatedAt?: string;
+  legacyStatus?: string; edited?: string; id?: string;
 }
 
-function seed(): Record<keyof typeof DEMO_IDS, NotionPage[]> {
-  n = 0;
-  const fe: NotionPage[] = [
-    page('frontend', { Vaga: title('Desenvolvedor Front-end React Pleno'), Empresa: rt('Alfa Soluções'), Identificador: rt('ALFA-1042'), Link: url('https://vagas.exemplo.test/alfa/1042?utm_source=feed'), Status: sel('Enviada'), Modalidade: sel('Remoto'), Contrato: sel('CLT'), 'Próxima ação': rt('Aguardar retorno do recrutamento.\nRevisar em 7 dias.'), 'Não reenviar': chk(true), 'Data de envio': date('2026-12-02'), 'Atualização do registro': date('2026-12-09') }, '2026-12-09T15:00:00.000Z'),
-    page('frontend', { Vaga: title('Front-end React Pleno (duplicada)'), Empresa: rt('Alfa Soluções'), Identificador: rt('ALFA-1042'), Link: url('https://vagas.exemplo.test/alfa/1042'), Status: sel(null), Modalidade: sel('Remoto'), Contrato: sel('CLT'), 'Próxima ação': rt(null), 'Não reenviar': chk(false), 'Data de envio': date(null), 'Atualização do registro': date('2026-12-01') }),
-    page('frontend', { Vaga: title('Engenheiro Front-end React/TypeScript'), Empresa: rt('Beta Tecnologia'), Identificador: rt('BT-77'), Link: url('https://beta.exemplo.test/jobs/77'), Status: sel('Entrevista'), Modalidade: sel('Híbrido'), Contrato: sel('CLT'), 'Próxima ação': rt('Entrevista técnica na quinta, 14h.'), 'Não reenviar': chk(true), 'Data de envio': date('2026-11-20'), 'Atualização do registro': date('2026-12-12') }, '2026-12-12T09:00:00.000Z'),
-    page('frontend', { Vaga: title('Desenvolvedor React Pleno'), Empresa: rt('Beta Tecnologia'), Identificador: rt('BT-91'), Link: url('https://beta.exemplo.test/jobs/91'), Status: sel('Cadastro incompleto'), Modalidade: sel('Remoto'), Contrato: sel('PJ'), 'Próxima ação': rt('Concluir cadastro: faltam etapas de perguntas.'), 'Não reenviar': chk(false), 'Data de envio': date(null), 'Atualização do registro': date('2026-12-05') }),
-    page('frontend', { Vaga: title('Front-end Angular e React'), Empresa: rt('Gama Sistemas'), Identificador: rt('G-5521'), Link: url('https://gama.exemplo.test/vaga/5521'), Status: sel('Encerrada'), Modalidade: sel('Híbrido'), Contrato: sel('CLT'), 'Próxima ação': rt(null), 'Não reenviar': chk(false), 'Data de envio': date('2026-10-15'), 'Atualização do registro': date('2026-11-30') }),
-    page('frontend', { Vaga: title('Front-end Sênior (Angular)'), Empresa: rt('Delta Bank'), Identificador: rt(null), Link: url('https://delta.exemplo.test/carreiras/angular-senior'), Status: sel('Congelada'), Modalidade: sel('Presencial'), Contrato: sel('CLT'), 'Próxima ação': rt('Empresa informou congelamento por e-mail (anotado em 03/12).'), 'Não reenviar': chk(false), 'Data de envio': date(null), 'Atualização do registro': date('2026-12-03') }),
-    page('frontend', { Vaga: title('Banco de talentos — Front-end'), Empresa: rt('Épsilon Digital'), Identificador: rt(null), Link: url('https://epsilon.exemplo.test/talentos'), Status: sel('Banco de talentos'), Modalidade: sel('Não informada'), Contrato: sel('Não informado'), 'Próxima ação': rt(null), 'Não reenviar': chk(false), 'Data de envio': date(null), 'Atualização do registro': date(null) }, '2026-11-02T10:00:00.000Z'),
-    page('frontend', { Vaga: title('Dev Front-end Pleno (descartada)'), Empresa: rt('Zeta Corp'), Identificador: rt('Z-12'), Link: url('javascript:alert(1)'), Status: sel('Descartada'), Modalidade: sel('A esclarecer'), Contrato: sel('PJ ou cooperado'), 'Próxima ação': rt(null), 'Não reenviar': chk(false), 'Data de envio': date(null), 'Atualização do registro': date('2026-10-01') }, '2026-10-01T10:00:00.000Z'),
-    page('frontend', { Vaga: title('Front-end React Pleno — Contato recebido'), Empresa: rt('Ômega Labs'), Identificador: rt('OM-300'), Link: url('https://omega.exemplo.test/300'), Status: sel('Contato recebido'), Modalidade: sel('Remoto'), Contrato: sel('CLT'), 'Próxima ação': rt('Responder e-mail do recrutador (texto precisa de aprovação antes).'), 'Não reenviar': chk(false), 'Data de envio': date('2026-12-08'), 'Atualização do registro': date('2026-12-11') }, '2026-12-11T18:00:00.000Z'),
-  ];
-  const fs: NotionPage[] = [
-    page('fullstack', { Vaga: title('Desenvolvedor Full Stack React + Node'), Empresa: rt('Sigma Cloud'), Identificador: rt('SC-2001'), Link: url('https://sigma.exemplo.test/2001'), Fonte: rt('https://portal.exemplo.test/busca?id=2001'), Stack: rt('React, Node.js, PostgreSQL, TypeScript'), Nível: sel('Pleno'), Perfil: sel('Full Stack'), Modalidade: sel('Remoto'), Contrato: sel('CLT'), 'Observações e próxima ação': rt('Descrição lida. Requisitos de backend a revisar.'), 'Última checagem': date('2026-12-14'), Disponibilidade: sel('Aberta confirmada'), 'Situação da pesquisa': sel('A verificar'), Status: sel(null), 'Próxima ação': rt('Revisar requisitos de backend'), 'Não reenviar': chk(false), 'Atualização do registro': date('2026-12-14'), 'Motivo para acompanhar': sel(null) }, '2026-12-14T11:00:00.000Z'),
-    page('fullstack', { Vaga: title('Full Stack Pleno/Sênior (React, Java)'), Empresa: rt('Tau Seguros'), Identificador: rt('TAU-88'), Link: url('https://tau.exemplo.test/vagas/88'), Fonte: rt('Portal Exemplo'), Stack: rt('React; Java; AWS'), Nível: sel('Pleno/Sênior'), Perfil: sel('Full Stack'), Modalidade: sel('Híbrido'), Contrato: sel('CLT'), 'Observações e próxima ação': rt(null), 'Última checagem': date(null), Disponibilidade: sel(null), 'Situação da pesquisa': sel(null), Status: sel(null), 'Próxima ação': rt(null), 'Não reenviar': chk(false), 'Atualização do registro': date(null), 'Motivo para acompanhar': sel(null) }),
-    page('fullstack', { Vaga: title('Full Stack React/Node — Enviada'), Empresa: rt('Upsilon'), Identificador: rt('UP-14'), Link: url('https://upsilon.exemplo.test/14'), Fonte: rt(null), Stack: rt('React, Node'), Nível: sel('Júnior/Pleno'), Perfil: sel('Full Stack'), Modalidade: sel('Remoto'), Contrato: sel('PJ'), 'Observações e próxima ação': rt('Inscrição feita pelo portal; vaga depois encerrada.'), 'Última checagem': date('2026-12-06'), Disponibilidade: sel(null), 'Situação da pesquisa': sel('Encerrada'), Status: sel('Enviada'), 'Próxima ação': rt('Nenhuma — acompanhar reabertura.'), 'Não reenviar': chk(true), 'Atualização do registro': date('2026-12-06'), 'Motivo para acompanhar': sel(null) }),
-    page('fullstack', { Vaga: title('Full Stack React — conflito de dados'), Empresa: rt('Phi Retail'), Identificador: rt('PHI-5'), Link: url('https://phi.exemplo.test/5'), Fonte: rt(null), Stack: rt('React, Python'), Nível: sel('A confirmar'), Perfil: sel('Full Stack'), Modalidade: sel('Não informada'), Contrato: sel('Não informado'), 'Observações e próxima ação': rt('Marcada como aberta, mas o legado diz encerrada.'), 'Última checagem': date('2026-12-01'), Disponibilidade: sel('Aberta confirmada'), 'Situação da pesquisa': sel('Restrição identificada'), Status: sel('Encerrada'), 'Próxima ação': rt(null), 'Não reenviar': chk(false), 'Atualização do registro': date('2026-12-01'), 'Motivo para acompanhar': sel(null) }),
-    page('fullstack', { Vaga: title('Full Stack Pleno'), Empresa: rt('Sigma Cloud'), Identificador: rt('SC-2002'), Link: url('https://sigma.exemplo.test/2002'), Fonte: rt(null), Stack: rt('React, Node.js'), Nível: sel('Pleno'), Perfil: sel('Full Stack'), Modalidade: sel('Remoto'), Contrato: sel('CLT'), 'Observações e próxima ação': rt(null), 'Última checagem': date(null), Disponibilidade: sel(null), 'Situação da pesquisa': sel(null), Status: sel(null), 'Próxima ação': rt(null), 'Não reenviar': chk(false), 'Atualização do registro': date(null), 'Motivo para acompanhar': sel(null) }),
-  ];
-  const fu: NotionPage[] = [
-    page('future', { Vaga: title('Front-end React Pleno'), Empresa: rt('Alfa Soluções'), Link: url('https://vagas.exemplo.test/alfa/archive/900'), Fonte: rt('https://vagas.exemplo.test/alfa'), Perfil: sel('Front-end'), Nível: sel('Pleno'), Stack: rt('React, TypeScript'), Modalidade: sel('Remoto'), Contrato: sel('CLT'), 'Motivo para acompanhar': sel('Vaga encerrada'), 'Situação da pesquisa': sel('Encerrada'), 'Observações e próxima ação': rt('Pesquisar novamente em janeiro.'), 'Última checagem': date('2026-12-10') }),
-    page('future', { Vaga: title('Full Stack (abertura não confirmada)'), Empresa: rt('Ro Fintech'), Link: url(null), Fonte: rt(null), Perfil: sel('Full Stack'), Nível: sel('A confirmar'), Stack: rt('React, Node'), Modalidade: sel('A esclarecer'), Contrato: sel('Não informado'), 'Motivo para acompanhar': sel('Abertura não confirmada'), 'Situação da pesquisa': sel('A verificar'), 'Observações e próxima ação': rt('Site de carreiras pediu login; não indica encerramento.'), 'Última checagem': date('2026-12-04') }),
-    page('future', { Vaga: title('Dev Front-end — condições a avaliar'), Empresa: rt('Ro Fintech'), Link: url('https://ro.exemplo.test/jobs/f1'), Fonte: rt(null), Perfil: sel('Front-end'), Nível: sel('Pleno/Sênior'), Stack: rt('React'), Modalidade: sel('Presencial'), Contrato: sel('PJ'), 'Motivo para acompanhar': sel('Condições a avaliar'), 'Situação da pesquisa': sel('A verificar'), 'Observações e próxima ação': rt(null), 'Última checagem': date(null) }),
-  ];
-  const mb: NotionPage[] = [
-    page('mobile', { Vaga: title('Desenvolvedor React Native Pleno'), Empresa: rt('Kappa Apps'), Identificador: rt('KA-31'), Link: url('https://kappa.exemplo.test/vagas/31'), Fonte: url('https://portal.exemplo.test/kappa'), Stack: rt('React Native, TypeScript, Expo'), Nível: sel('Pleno'), Perfil: sel('Mobile'), Modalidade: sel('Remoto'), Contrato: sel('CLT'), 'Observações e próxima ação': rt('Requisitos mobile não comprovam experiência. Abertura a verificar.'), 'Última checagem': date('2026-12-12'), 'Situação da pesquisa': sel('A verificar'), 'Backend obrigatório': chk(false), 'Também exige web': sel('Diferencial'), 'Restrições e lacunas': rt('Pede publicação em lojas.') }),
-    page('mobile', { Vaga: title('React Native / React Web'), Empresa: rt('Lambda Pay'), Identificador: rt(null), Link: url(null), Fonte: url(null), Stack: rt('React Native, React'), Nível: sel('A confirmar'), Perfil: sel('Web e Mobile'), Modalidade: sel('A esclarecer'), Contrato: sel('Não informado'), 'Observações e próxima ação': rt(null), 'Última checagem': date(null), 'Situação da pesquisa': sel(null), 'Backend obrigatório': chk(true), 'Também exige web': sel('Sim'), 'Restrições e lacunas': rt(null) }),
-  ];
-  const sr: NotionPage[] = [
-    page('senior', { Vaga: title('Front-end Sênior React'), Empresa: rt('Mu Cloud'), Identificador: rt('MU-9'), Link: url('https://mu.exemplo.test/9'), Fonte: url(null), Stack: rt('React, Next.js'), Nível: sel('Sênior'), Perfil: sel('Front-end'), Modalidade: sel('Remoto'), Contrato: sel('PJ'), 'Observações e próxima ação': rt(null), 'Última checagem': date('2026-12-09'), 'Situação da pesquisa': sel('Banco de talentos'), 'Backend obrigatório': chk(false), 'Também exige web': sel('Não mencionado'), 'Restrições e lacunas': rt(null) }),
-  ];
-  return { frontend: fe, fullstack: fs, future: fu, mobile: mb, senior: sr };
+let counter = 0;
+/** Cria uma página no formato da API do Notion. Campos omitidos ficam vazios (nunca "zero"). */
+export function demoPage(s: DemoSpec): NotionPage {
+  const id = s.id ?? `aaaaaaaa-0000-4000-8000-${String(++counter).padStart(12, '0')}`;
+  return {
+    id, url: `https://www.notion.so/demo-${id.replace(/-/g, '')}`,
+    last_edited_time: s.edited ?? '2026-12-10T12:00:00.000Z',
+    parent: { type: 'data_source_id', data_source_id: DEMO_DATA_SOURCE_ID },
+    properties: {
+      Vaga: { type: 'title', title: [{ plain_text: s.title }] }, Empresa: rt(s.company), Identificador: rt(s.identifier), Link: url(s.link), Fonte: url(s.source),
+      Stack: rt(s.stack), Contrato: sel(s.contract), Modalidade: sel(s.mode),
+      Área: multi(s.areas), Senioridade: sel(s.seniority), 'Etapa da candidatura': sel(s.stage), 'Disponibilidade da vaga': sel(s.availability),
+      'Fila de trabalho': sel(s.queue), 'Origem do registro': sel(null), 'Motivo da organização': rt(null), 'Organizado em': date('2026-12-18'),
+      'Confirmação da candidatura': rt(s.confirmation), 'Verificada em': date(s.verifiedAt), 'Evidência de disponibilidade': url(null),
+      'Não reenviar': chk(s.doNotResubmit), 'Data de envio': date(s.appliedOn), 'Próxima ação': rt(s.nextAction), 'Observações e próxima ação': rt(s.notes),
+      'Restrições e lacunas': rt(null), 'Backend obrigatório': chk(false), 'Também exige web': sel(null),
+      'Atualização do registro': date(s.operationalUpdatedAt), 'Última checagem': date(s.lastChecked),
+      'Motivos de pendência': multi(s.reasons), 'Depende de': sel(s.dependsOn), 'Detalhe da pendência': rt(s.detail), 'Link da pendência': url(s.detailUrl),
+      'Atuação web': sel(s.web), 'Atuação mobile': sel(s.mobile), 'React web na vaga': sel(s.react),
+      Status: sel(s.legacyStatus), Nível: sel(null), Perfil: sel(null), Disponibilidade: sel(null), 'Situação da pesquisa': sel(null), 'Motivo para acompanhar': sel(null),
+    },
+  };
 }
 
-function toStored(prop: NotionProperty, payload: any): NotionProperty {  
-  if ('rich_text' in payload) return { ...prop, rich_text: payload.rich_text.map((t: any) => ({ plain_text: t.text.content })) };  
+/** Conjunto de demonstração: cobre cada cartão de perfil, grupo de pendência e caso de borda. */
+export function demoSeed(): NotionPage[] {
+  counter = 0;
+  const FE = ['Front-end'], FS = ['Full Stack'], MB = ['Mobile'];
+  return [
+    // Front-end React Pleno
+    demoPage({ title: 'Desenvolvedor Front-end React Pleno', company: 'Alfa Soluções', identifier: 'ALFA-1042', link: 'https://vagas.exemplo.test/alfa/1042?utm_source=feed', stack: 'React, TypeScript', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido', mode: 'Remoto', contract: 'CLT', notes: 'Descrição lida; requisitos compatíveis.', edited: '2026-12-14T11:00:00.000Z', operationalUpdatedAt: '2026-12-14' }),
+    demoPage({ title: 'Front-end React Pleno (anúncio repetido)', company: 'Alfa Soluções', identifier: 'ALFA-1042', link: 'https://vagas.exemplo.test/alfa/1042', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido', mode: 'Remoto', contract: 'CLT' }),
+    demoPage({ title: 'Engenheiro Front-end React/TypeScript', company: 'Beta Tecnologia', identifier: 'BT-77', link: 'https://beta.exemplo.test/jobs/77', areas: FE, seniority: 'Pleno', availability: 'Aberta confirmada', stage: 'Enviada', queue: 'Acompanhar candidatura', web: 'Exigida', mobile: 'Não anunciada', react: 'Exigido', appliedOn: '2026-12-02', confirmation: 'E-mail de confirmação do portal em 02/12.', doNotResubmit: true, verifiedAt: '2026-12-02', nextAction: 'Aguardar retorno; revisar em 7 dias.', mode: 'Híbrido', contract: 'CLT', edited: '2026-12-09T15:00:00.000Z', operationalUpdatedAt: '2026-12-09' }),
+    demoPage({ title: 'Desenvolvedor React Pleno', company: 'Beta Tecnologia', identifier: 'BT-91', link: 'https://beta.exemplo.test/jobs/91', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Cadastro incompleto', queue: 'Completar cadastro', reasons: ['Completar cadastro'], dependsOn: 'Alison', detail: 'Concluir cadastro: faltam perguntas da etapa 4.', detailUrl: 'https://beta.exemplo.test/cadastro', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido', mode: 'Remoto', contract: 'PJ' }),
+    demoPage({ title: 'Front-end Angular e React', company: 'Gama Sistemas', identifier: 'G-5521', link: 'https://gama.exemplo.test/vaga/5521', areas: FE, seniority: 'Pleno', availability: 'Encerrada', stage: 'Enviada', queue: 'Encerrada', web: 'Exigida', mobile: 'A confirmar', react: 'Alternativa aceita', appliedOn: '2026-10-15', confirmation: 'Comprovante do portal.', lastChecked: '2026-12-05', verifiedAt: '2026-12-05', doNotResubmit: true, mode: 'Híbrido', contract: 'CLT' }),
+    demoPage({ title: 'Front-end Pleno/Sênior React', company: 'Tau Seguros', identifier: 'TAU-88', link: 'https://tau.exemplo.test/vagas/88', areas: FE, seniority: 'Pleno/Sênior', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end React (nível a confirmar)', company: 'Ro Fintech', identifier: 'RO-3', link: 'https://ro.exemplo.test/jobs/3', areas: FE, seniority: 'A confirmar', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end Next.js (React web a confirmar)', company: 'Ro Fintech', identifier: 'RO-4', link: 'https://ro.exemplo.test/jobs/4', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'A confirmar', react: 'A confirmar' }),
+    demoPage({ title: 'Front-end Vue (React só diferencial)', company: 'Quick Tech', identifier: 'QT-1', link: 'https://quick.exemplo.test/1', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'Não anunciada', react: 'Diferencial' }),
+    // Full Stack
+    demoPage({ title: 'Desenvolvedor Full Stack React + Node', company: 'Sigma Cloud', identifier: 'SC-2001', link: 'https://sigma.exemplo.test/2001', areas: FS, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido', stack: 'React, Node.js, PostgreSQL', mode: 'Remoto', contract: 'CLT' }),
+    demoPage({ title: 'Full Stack Sênior (React, Java)', company: 'Tau Seguros', identifier: 'TAU-90', link: 'https://tau.exemplo.test/vagas/90', areas: FS, seniority: 'Sênior', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end IA Pleno (BFF Node)', company: 'ICON Demo', identifier: 'ICON-1', link: 'https://icon.exemplo.test/1', areas: ['Front-end', 'Full Stack'], seniority: 'Pleno', availability: 'A verificar', stage: 'Envio a confirmar', queue: 'Confirmar envio', reasons: ['Confirmar envio'], dependsOn: 'Agente', detail: 'Resposta 201 sem confirmação visível; conferir e-mail específico. Não reenviar.', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido', doNotResubmit: true }),
+    demoPage({ title: 'Full Stack Genérico (requisitos web explícitos)', company: 'Sigma Cloud', identifier: 'SC-2002', link: 'https://sigma.exemplo.test/2002', areas: FS, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'A confirmar', react: 'Alternativa aceita' }),
+    // Mobile / Web e Mobile
+    demoPage({ title: 'Desenvolvedor React Native Pleno', company: 'Kappa Apps', identifier: 'KA-31', link: 'https://kappa.exemplo.test/vagas/31', areas: MB, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Não anunciada', mobile: 'Exigida', react: 'Não anunciado', stack: 'React Native, Expo' }),
+    demoPage({ title: 'React Native e React Web', company: 'Lambda Pay', identifier: 'LP-7', link: 'https://lambda.exemplo.test/7', areas: ['Front-end', 'Mobile'], seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'Exigida', react: 'Exigido' }),
+    demoPage({ title: 'Mobile com web como diferencial', company: 'Lambda Pay', identifier: 'LP-8', link: 'https://lambda.exemplo.test/8', areas: ['Front-end', 'Mobile'], seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Diferencial', mobile: 'Exigida', react: 'Diferencial' }),
+    // Sênior
+    demoPage({ title: 'Front-end Sênior React', company: 'Mu Cloud', identifier: 'MU-9', link: 'https://mu.exemplo.test/9', areas: FE, seniority: 'Sênior', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Especialista Mobile React Native', company: 'Mu Cloud', identifier: 'MU-10', link: 'https://mu.exemplo.test/10', areas: MB, seniority: 'Especialista', availability: 'A verificar', stage: 'Não iniciada', queue: 'Avaliar vaga', web: 'Não anunciada', mobile: 'Exigida', react: 'Não anunciado' }),
+    // Pendências com motivo
+    demoPage({ title: 'Front-end Júnior/Pleno (Jobii)', company: 'SOUTH Demo', identifier: 'SO-1', link: 'https://south.exemplo.test/1', areas: FE, seniority: 'Júnior/Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Completar cadastro', reasons: ['CAPTCHA', 'Login/acesso'], dependsOn: 'Alison', detail: 'Conta criada e e-mail já validado. Falta resolver reCAPTCHA manual para entrar.', detailUrl: 'https://south.exemplo.test/entrar', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end React (portal em manutenção)', company: 'Smart Demo', identifier: 'SM-2', link: 'https://smart.exemplo.test/2', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Completar cadastro', reasons: ['Erro da plataforma', 'CAPTCHA'], dependsOn: 'Empresa/plataforma', detail: 'Último estado: erro 405 e manutenção em 02/12; revalidar o portal.', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end React (confirmar e-mail da conta)', company: 'Email Demo', identifier: 'EM-3', link: 'https://email.exemplo.test/3', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Completar cadastro', reasons: ['Confirmar e-mail'], dependsOn: 'Alison', detail: 'Validar o e-mail da conta antes de continuar.', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end React (documentos pedidos)', company: 'Docs Demo', identifier: 'DC-4', link: 'https://docs.exemplo.test/4', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Completar cadastro', reasons: ['Dados/documentos'], dependsOn: 'Empresa/plataforma', detail: 'Esclarecer necessidade de documentos antes da entrevista.', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end React (formulário RHF)', company: 'RHF Demo', identifier: 'RH-5', link: 'https://rhf.exemplo.test/5', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Envio a confirmar', queue: 'Confirmar envio', reasons: ['Confirmar e-mail', 'Confirmar envio'], dependsOn: 'Agente', detail: 'Formulário enviado; falta localizar o e-mail de conclusão. Não reenviar.', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido', doNotResubmit: true }),
+    // Histórico incerto
+    demoPage({ title: 'Perfil sem vaga identificada', company: 'Burh Demo', areas: ['A confirmar'], seniority: 'A confirmar', availability: 'A verificar', stage: 'A confirmar', queue: 'Revisar histórico', dependsOn: 'Agente', detail: 'Registro histórico de perfil sem vaga identificada.', web: 'A confirmar', mobile: 'A confirmar', react: 'A confirmar' }),
+    demoPage({ title: 'Front-end Pleno (histórico incerto)', company: 'Hist Demo', identifier: 'HI-1', link: 'https://hist.exemplo.test/1', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'A confirmar', queue: 'Revisar histórico', dependsOn: 'Agente', detail: 'Conferir evidência de envio antes de qualquer nova ação.', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    // Processos, encerradas, bancos, descartadas
+    demoPage({ title: 'Front-end React Pleno — entrevista', company: 'Ômega Labs', identifier: 'OM-300', link: 'https://omega.exemplo.test/300', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Entrevista', queue: 'Acompanhar candidatura', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end React — contato recebido', company: 'Ômega Labs', identifier: 'OM-301', link: 'https://omega.exemplo.test/301', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Contato recebido', queue: 'Acompanhar candidatura', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end React — não avançou', company: 'Ômega Labs', identifier: 'OM-302', link: 'https://omega.exemplo.test/302', areas: FE, seniority: 'Pleno', availability: 'Encerrada', stage: 'Não avançou', queue: 'Processo finalizado', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end Sênior (Angular)', company: 'Delta Bank', link: 'https://delta.exemplo.test/carreiras/angular-senior', areas: FE, seniority: 'Sênior', availability: 'Congelada', stage: 'Não iniciada', queue: 'Acompanhar empresa', web: 'Exigida', mobile: 'A confirmar', react: 'Não anunciado' }),
+    demoPage({ title: 'Banco de talentos — Front-end', company: 'Épsilon Digital', link: 'https://epsilon.exemplo.test/talentos', areas: FE, seniority: 'A confirmar', availability: 'Banco de talentos', stage: 'Não iniciada', queue: 'Acompanhar empresa', web: 'A confirmar', mobile: 'A confirmar', react: 'A confirmar' }),
+    demoPage({ title: 'Dev Front-end Pleno (descartada)', company: 'Zeta Corp', identifier: 'Z-12', link: 'javascript:alert(1)', areas: FE, seniority: 'Pleno', availability: 'A verificar', stage: 'Não iniciada', queue: 'Fora do foco', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido' }),
+    demoPage({ title: 'Front-end React Pleno (anúncio antigo)', company: 'Alfa Soluções', link: 'https://vagas.exemplo.test/alfa/archive/900', areas: FE, seniority: 'Pleno', availability: 'Encerrada', stage: 'Não iniciada', queue: 'Encerrada', lastChecked: '2026-12-10', web: 'Exigida', mobile: 'A confirmar', react: 'Exigido', notes: 'Pesquisar novamente em janeiro.' }),
+  ];
+}
+
+function toStored(prop: NotionProperty, payload: any): NotionProperty {
+  if ('rich_text' in payload) return { ...prop, rich_text: payload.rich_text.map((t: any) => ({ plain_text: t.text.content })) };
   return { ...prop, ...payload };
 }
 
-const BLANK: Record<string, NotionProperty> = {
-  select: { type: 'select', select: null }, url: { type: 'url', url: null }, date: { type: 'date', date: null },
-  rich_text: { type: 'rich_text', rich_text: [] }, checkbox: { type: 'checkbox', checkbox: false },
-};
-
-/** `applied: true` simula o plano aditivo (schema:apply) já executado: campos novos presentes e vazios. */
-export function createDemoProvider(opts: { applied?: boolean } = {}): NotionProvider & { reset(): void } {
-  const schemas = structuredClone(SCHEMAS);
-  const withPlan = (k: keyof typeof DEMO_IDS, pages: NotionPage[]) => {
-    if (!opts.applied) return pages;
-    const plan = computePlan(k, schemas[k]).filter((a) => a.kind !== 'type_mismatch');
-    const payload = actionsToUpdatePayload(schemas[k], plan) as Record<string, Record<string, { options?: { name: string }[] }>>;
-    for (const [name, def] of Object.entries(payload)) {
-      const type = Object.keys(def)[0]!;
-      schemas[k].properties[name] = { id: `n-${name}`, name, type, options: def[type]?.options?.map((o) => o.name) };
-      for (const p of pages) if (!p.properties[name]) p.properties[name] = structuredClone(BLANK[type]!);
-    }
-    return pages;
-  };
-  const build = () => { const s = seed(); (Object.keys(s) as (keyof typeof DEMO_IDS)[]).forEach((k) => withPlan(k, s[k])); return s; };
+/** `pages` permite a testes injetar qualquer volume de registros (ex.: > 100) sem tocar no Notion. */
+export function createDemoProvider(opts: { pages?: () => NotionPage[]; schema?: DataSourceSchema } = {}): NotionProvider & { reset(): void } {
+  const schema = opts.schema ?? demoSchema();
+  const build = () => (opts.pages ? opts.pages() : demoSeed());
   let store = build();
   const find = (id: string) => {
-    for (const list of Object.values(store)) { const p = list.find((x) => x.id === id); if (p) return p; }
+    const p = store.find((x) => x.id === id);
+    if (p) return p;
     throw Object.assign(new Error('Página não encontrada (demo)'), { status: 404, code: 'object_not_found' });
   };
   return {
     mode: 'demo',
     reset() { store = build(); },
     async retrieveSchema(id) {
-      const k = (Object.keys(DEMO_IDS) as (keyof typeof DEMO_IDS)[]).find((x) => DEMO_IDS[x] === id);
-      if (!k) throw Object.assign(new Error('Fonte desconhecida (demo)'), { status: 404 });
-      return structuredClone(schemas[k]);
+      if (id !== schema.id) throw Object.assign(new Error('Fonte desconhecida (demo)'), { status: 404 });
+      return structuredClone(schema);
     },
     async queryAll(id) {
-      const k = (Object.keys(DEMO_IDS) as (keyof typeof DEMO_IDS)[]).find((x) => DEMO_IDS[x] === id);
-      if (!k) throw Object.assign(new Error('Fonte desconhecida (demo)'), { status: 404 });
-      return structuredClone(store[k]);
+      if (id !== schema.id) throw Object.assign(new Error('Fonte desconhecida (demo)'), { status: 404 });
+      return structuredClone(store);
     },
     async retrievePage(id) { return structuredClone(find(id)); },
     async updatePage(id, properties) {

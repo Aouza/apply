@@ -52,3 +52,11 @@ export function readTechnologies(p: NotionProperty | undefined): string[] {
   const seen = new Set<string>();
   return raw.map((s) => s.trim()).filter((s) => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase()));
 }
+
+/** Opções de uma multi-seleção (vazio => []). Retorna null quando a propriedade não existe. */
+export function readMulti(p: NotionProperty | undefined): string[] | null {
+  if (!p) return null;
+  if (p.type === 'multi_select') return ((p.multi_select as { name: string }[]) ?? []).map((o) => o.name);
+  const t = readText(p);
+  return t ? t.split(/\s*,\s*/).filter(Boolean) : [];
+}

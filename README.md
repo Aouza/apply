@@ -1,6 +1,6 @@
 # Painel de Vagas
 
-PWA privada (Next.js + React + TypeScript) para acompanhar vagas e candidaturas usando o **Notion como fonte da verdade**. Lê as três bases existentes (Front-end, Full Stack, Futuras), não replica dados em banco próprio e nunca envia candidaturas ou mensagens.
+PWA privada (Next.js + React + TypeScript) para acompanhar vagas e candidaturas usando o **Notion como fonte da verdade**. Lê **uma única fonte** — a base central "Vagas — base central" —, não replica dados em banco próprio e nunca envia candidaturas ou mensagens.
 
 ## Executar
 
@@ -18,25 +18,50 @@ Jornada E2E (Playwright, contra o dev server em modo demo):
 ## Conectar o Notion (modo real)
 
 1. Crie uma integração interna em notion.so/profile/integrations; copie o token para `NOTION_TOKEN` (somente servidor).
-2. Em cada uma das três bases: `…` → Conexões → adicione a integração (leitura e atualização).
-3. Os IDs em `.env.example` são os **data source IDs** da spec (a API usa data sources, não o database ID).
-4. `pnpm schema:check` lista campos encontrados/ausentes (somente leitura).
-5. As tabelas **Mobile** e **Sênior** usam `NOTION_MOBILE_DATA_SOURCE_ID` e `NOTION_SENIOR_DATA_SOURCE_ID` (opcionais: sem elas aparecem como "não configuradas"). São tabelas de mapeamento: sem etapa de candidatura, sem "Registrar envio" e fora do plano de esquema. Mostram `Backend obrigatório`, `Também exige web` e `Restrições e lacunas`.
-6. **Nova tabela no futuro:** exige mudança no código (as 5 coleções são fixas). Veja `src/lib/domain/types.ts`.
+2. Na base central: `…` → Conexões → adicione a integração (leitura e atualização).
+3. Use apenas `NOTION_DATA_SOURCE_ID` (data source ID da base central; a variável antiga `NOTION_FRONTEND_DATA_SOURCE_ID` tem o mesmo valor e segue aceita). As fontes Full Stack, Futuras, Mobile e Sênior estão vazias/aposentadas: **remova** as variáveis delas do `.env.local`; se um ID aposentado for configurado como fonte, o app recusa e avisa.
+4. `pnpm schema:check` lista campos encontrados/ausentes e o plano aditivo (somente leitura).
 
-Os esquemas reais das três fontes foram conferidos em 17/12/2026 via Notion e coincidem com o mapeamento do código (`src/lib/notion/fields.ts`). **A integração real com a API do Notion não foi exercitada ponta a ponta** (sem token nesta sessão); a paginação/erros são cobertos por testes com `fetch` simulado.
+O esquema da base central foi conferido em 18/12/2026 via Notion e coincide com o mapeamento do código (`src/lib/notion/fields.ts`), incluindo os sete campos novos (Motivos de pendência, Depende de, Detalhe da pendência, Link da pendência, Atuação web, Atuação mobile, React web na vaga). **A integração real com a API do Notion não foi exercitada ponta a ponta pelo agente** (sem token na sessão); paginação/erros são cobertos por testes com `fetch` simulado.
+
+## Modelo de dados e regras (resumo)
+
+- **Fonte da verdade da classificação**: `Área` (multi-seleção), `Senioridade`, `Disponibilidade da vaga`, `Etapa da candidatura`, `Fila de trabalho` e os sete campos novos. Os campos antigos (`Status`, `Nível`, `Perfil`, `Disponibilidade`, `Situação da pesquisa`, `Motivo para acompanhar`) aparecem só como histórico no detalhe e **nunca** prevalecem nem geram "dados divergentes".
+- **"A confirmar" é preservado**: nunca vira ausência nem zero. Vazio e "A confirmar" são tratados como desconhecidos; para cada recorte o app calcula "N confirmadas · M para classificar" usando só os campos do predicado daquele recorte.
+- **Seletores únicos** (`src/lib/domain/selectors.ts`): `canBePending`, `notSentUnblocked`, `blockedNotSent`, `sendToVerify`, `historyToReview`, `isSent`, `isClosed`. Pendentes = não enviadas + bloqueadas + envio a conferir + histórico a revisar (partição disjunta). Home, listas, filtros e testes usam o mesmo `selectJobs`; totais são calculados antes da paginação.
+- **Enviadas** = somente etapa `Enviada`. `Contato recebido`, `Entrevista` e `Não avançou` não comprovam envio retroativamente. `Não reenviar` não é prova de envio. Uma vaga enviada e depois encerrada aparece em Enviadas e Encerradas, nunca em Pendências.
+- **Cinco perfis** (sobrepostos; não some): Front-end web·React·Pleno; Full Stack·React·Pleno; Somente Mobile; Web e Mobile; Front-end/Mobile·Sênior. Pleno é exato; `Pleno/Sênior`, `Júnior/Pleno` e nível desconhecido ficam acessíveis pelos chips "Incluir Pleno/Sênior" e "Nível a confirmar". "Escopo confirmado" do recorte Sênior = Atuação web **ou** mobile `Exigida` (interpretação documentada; ajuste em `evalRecorte` se a regra de negócio for outra). Título nunca classifica: só os campos.
+- **Pendências**: um grupo principal por registro, com precedência Revisar histórico → Conferir envio → CAPTCHA/acesso → Confirmar e-mail → Dados/erro/outro → Completar cadastro → Mapeadas ainda não enviadas. Todos os motivos continuam visíveis como etiquetas. Bloqueio sem motivo mostra "Motivo a detalhar".
+
+## Rotas
+
+| Rota | Conteúdo |
+| --- | --- |
+| `/` | Início: "O que falta fazer", "Vagas por perfil", atalhos, inventário e "Classificação a completar" |
+| `/pendencias?grupo=revisar-historico\|conferir-envio\|captcha-acesso\|confirmar-email\|dados-erro-outro\|completar-cadastro\|nao-enviadas\|bloqueadas&depende=Alison&recorte=…&nivel=…` | Pendências imediatas |
+| `/enviadas`, `/encerradas` | Estritamente Enviada / Encerrada (aceitam `recorte`) |
+| `/vagas?recorte=…&grupo=nao-enviadas\|bloqueadas\|enviadas\|encerradas\|todas\|confirmar-envio\|revisar-historico\|classificar\|descartadas&nivel=pleno\|pleno-senior\|a-confirmar` | Histórico completo com filtros; descartadas ficam aqui |
+| `/empresas` | Agregação de registros existentes por empresa (sem base nova) |
+| `/jobs/[id]`, `/settings` | Detalhe e diagnóstico |
+
+`recorte`: `frontend-react-pleno`, `fullstack-react-pleno`, `somente-mobile`, `web-mobile`, `senior-frontend-mobile` e os amplos históricos `frontend`, `fullstack`, `mobile`, `senior`. Filtros finos (`q`, `disp`, `etapa`, `fila`, `contract`, `mode`, `level`, `tech`, `dup`, `next`, `noresend`, `sort`, `page`) vivem na URL.
+
+**Rotas antigas** redirecionam: `/frontend`, `/fullstack`, `/mobile`, `/senior` → `/vagas?recorte=<amplo equivalente>` e `/future` → `/empresas`, preservando `q`, `page`, `sort`, `contract`, `mode`, `level`, `tech`, `dup`, `next`, `noresend`. Parâmetros antigos que mudaram de significado (`avail`, `stage`, `analysis`, `priority`) são descartados.
+
+## Gravações
+
+Registrar envio (exige confirmação explícita, data e evidência) grava no **mesmo** registro, de forma coerente: etapa `Enviada`, `Data de envio`, `Confirmação da candidatura`, `Não reenviar`, `Atualização do registro`, fila `Acompanhar candidatura` (exceto registros encerrados/descartados/finalizados) e, só se a disponibilidade ainda era incerta, `Aberta confirmada` + `Verificada em`. Nunca reabre anúncio encerrado/congelado/banco; nunca cria páginas. Depois relê o Notion para confirmar e invalida o snapshot. A etapa `Enviada` não é gravável pela edição geral. Abrir um link nunca registra candidatura.
 
 ## Configurar login (Auth.js + GitHub)
 
 Crie um OAuth App no GitHub (callback `APP_URL/api/auth/callback/github`) e preencha `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `ALLOWED_GITHUB_USER_ID` (ID **numérico** da conta, via `https://api.github.com/user/<login>`), `APP_URL`. Sem configuração válida o acesso é negado por padrão (a tela de login lista o que falta). `DEMO_MODE=true` **nunca** dispensa login em produção.
 
-## Etiquetas completas: preparação aditiva do esquema
+## Esquema
 
-O app funciona em **modo legado** (só com os campos de hoje). Campos ausentes desabilitam apenas a edição correspondente ("Campo ainda não configurado no Notion").
+O esquema de produção **já está pronto** (relatório de 18/12/2026): não há migração nem backfill a executar. Campos ausentes desabilitam apenas a edição correspondente, e os cartões de perfil dependentes mostram "—" (nunca zero).
 
-- `pnpm schema:plan` — imprime o plano **somente de acréscimos** (spec §10). Não escreve.
-- `pnpm schema:apply --env=.env.test --confirm` — aplica só em bases de teste, com confirmação digitada; recusa as fontes de produção. Em produção, entregue o plano a Alison para revisão.
-- "Registrar envio" só é habilitado após existirem `Data de envio`, `Confirmação da candidatura` e uma etapa com a opção "Enviada".
+- `pnpm schema:check` / `pnpm schema:plan` — somente leitura; o plano aditivo esperado é **vazio**.
+- `pnpm schema:apply --env=.env.test --confirm` — só para bases de teste, com confirmação digitada; **recusa a base central de produção**.
 
 ## Publicar
 
@@ -56,6 +81,6 @@ Versões testadas: Next 16.5, React 19.3, TypeScript 5.9, Tailwind 4.3, next-aut
 
 ## Estrutura
 
-`src/lib/domain` (status, duplicidade, filtros — sem SDK) · `src/lib/notion` (esquema, adapter, escrita, provedores real/demo, fila/retry) · `src/lib/server` (cache/snapshot, autorização, rotas) · `src/components` (UI) · `scripts/` (schema) · `e2e/`.
+`src/lib/domain` (status, seletores/recortes, duplicidade, filtros — sem SDK) · `src/lib/notion` (esquema, adapter, escrita, provedores real/demo, fila/retry) · `src/lib/server` (cache/snapshot, autorização, rotas) · `src/components` (UI) · `scripts/` (schema) · `e2e/`.
 
 Veja `docs/LIMITACOES.md` para o relatório de limitações e o que ficou para evolução.

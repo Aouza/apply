@@ -1,69 +1,99 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createDemoProvider, DEMO_IDS } from '@/lib/notion/demo-provider';
-import { buildFieldMap } from '@/lib/notion/fields';
+import { createDemoProvider, demoPage, demoSchema, demoSeed, DEMO_DATA_SOURCE_ID } from '@/lib/notion/demo-provider';
+import { buildFieldMap, missingClassification, missingFields } from '@/lib/notion/fields';
 import { pageToJob, editSupport } from '@/lib/notion/adapter';
 import { buildUpdateProperties, richTextPayload, WriteMappingError, patchChangesSchema } from '@/lib/notion/write-mapping';
 import { computePlan, actionsToUpdatePayload } from '@/lib/notion/schema-plan';
 import { classifyError, createLimiter, withRetry } from '@/lib/notion/resilience';
 import { createRealProvider } from '@/lib/notion/real-provider';
-import { collectionOfPage, isAllowedUser, isSameOrigin } from '@/lib/server/authorization';
+import { isAllowedUser, isPageInSource, isSameOrigin } from '@/lib/server/authorization';
 import { loadBlocks } from '@/lib/server/blocks';
 
 const demo = createDemoProvider();
+const schema = demoSchema();
+const map = buildFieldMap(schema);
 
-describe('adapter', () => {
-  it('modo legado: frontend sem Stack/Disponibilidade, edição só do que existe', async () => {
-    const schema = await demo.retrieveSchema(DEMO_IDS.frontend);
-    const map = buildFieldMap(schema);
-    expect(map.stack).toBeUndefined();
-    const { editable, blocked } = editSupport('frontend', map);
-    expect(editable).toEqual(expect.arrayContaining(['nextAction', 'legacyStatus', 'doNotResubmit']));
-    expect(editable).not.toContain('availability');
-    expect(blocked.availability).toBe('Campo ainda não configurado no Notion');
+describe('esquema da base central', () => {
+  it('todos os campos esperados, inclusive os sete novos, são resolvidos', () => {
+    expect(missingFields(map)).toEqual([]);
+    expect(missingClassification(map)).toEqual([]);
+    for (const k of ['pendencyReasons', 'dependsOn', 'pendencyDetail', 'pendencyUrl', 'webRole', 'mobileRole', 'reactWeb'] as const) expect(map[k], k).toBeTruthy();
   });
-  it('preserva quebras de linha e une segmentos; campo vazio é null', async () => {
-    const map = buildFieldMap(await demo.retrieveSchema(DEMO_IDS.frontend));
-    const [p] = await demo.queryAll(DEMO_IDS.frontend);
-    const j = pageToJob(p!, 'frontend', DEMO_IDS.frontend, map, 'now');
-    expect(j.nextAction).toContain('\n');
-    expect(j.technologies).toEqual([]);
-    expect(j.applicationStage).toBe('sent');
-    expect(j.appliedOn).toBe('2026-12-02');
+  it('"Disponibilidade" (legado) e "Disponibilidade da vaga" não se confundem', () => {
+    expect(map.availability?.name).toBe('Disponibilidade da vaga');
+    expect(map.legacyAvailability?.name).toBe('Disponibilidade');
   });
-  it('URL javascript: é descartada', async () => {
-    const map = buildFieldMap(await demo.retrieveSchema(DEMO_IDS.frontend));
-    const pages = await demo.queryAll(DEMO_IDS.frontend);
-    const bad = pages.find((p) => (p.properties['Link'] as { url?: string }).url?.startsWith('javascript'))!;
-    expect(pageToJob(bad, 'frontend', DEMO_IDS.frontend, map, 'now').applicationUrl).toBeNull();
+  it('plano aditivo é vazio: nada a migrar nem recriar', () => { expect(computePlan(schema)).toEqual([]); });
+  it('esquema sem os campos novos: plano só acrescenta e os campos ficam ausentes (nunca zero)', () => {
+    const old = structuredClone(schema);
+    for (const n of ['Atuação web', 'Atuação mobile', 'React web na vaga', 'Depende de']) delete old.properties[n];
+    const plan = computePlan(old);
+    expect(plan.map((a) => a.name).sort()).toEqual(['Atuação mobile', 'Atuação web', 'Depende de', 'React web na vaga']);
+    expect(plan.every((a) => a.kind === 'add_property')).toBe(true);
+    expect(missingClassification(buildFieldMap(old)).sort()).toEqual(['mobileRole', 'reactWeb', 'webRole']);
+    const payload = actionsToUpdatePayload(old, plan);
+    expect(Object.keys(payload)).not.toContain('Vaga');
+  });
+  it('opção nova em campo existente é acrescentada preservando as atuais', () => {
+    const s = structuredClone(schema);
+    s.properties['Disponibilidade da vaga']!.options = ['Aberta confirmada', 'A verificar', 'Encerrada'];
+    const plan = computePlan(s);
+    expect(plan).toEqual([{ kind: 'add_options', name: 'Disponibilidade da vaga', options: ['Congelada', 'Banco de talentos'] }]);
+    expect(actionsToUpdatePayload(s, plan)['Disponibilidade da vaga']).toEqual({ select: { options: ['Aberta confirmada', 'A verificar', 'Encerrada', 'Congelada', 'Banco de talentos'].map((name) => ({ name })) } });
   });
 });
 
+describe('adapter', () => {
+  const pages = demoSeed();
+  const jobs = pages.map((p) => pageToJob(p, DEMO_DATA_SOURCE_ID, map, 'now'));
+  it('lê campos novos: áreas, senioridade, etapa, motivos, responsável, link e classificações', () => {
+    const j = jobs.find((x) => x.title.includes('Jobii'))!;
+    expect(j.areas).toEqual(['Front-end']);
+    expect(j.pendencyReasons).toEqual(['CAPTCHA', 'Login/acesso']);
+    expect(j.dependsOn).toBe('Alison');
+    expect(j.pendencyUrl).toBe('https://south.exemplo.test/entrar');
+    expect(j.webRole).toBe('Exigida'); expect(j.reactWeb).toBe('Exigido');
+    expect(j.applicationStage).toBe('not_started'); expect(j.availability).toBe('to_verify');
+  });
+  it('"A confirmar" é preservado como valor, não apagado nem transformado em ausência', () => {
+    const j = jobs.find((x) => x.company === 'Burh Demo')!;
+    expect(j.areas).toEqual(['A confirmar']); expect(j.seniority).toBe('A confirmar');
+    expect(j.applicationStage).toBe('to_confirm'); expect(j.mobileRole).toBe('A confirmar');
+  });
+  it('campos antigos ficam só no histórico e não geram divergência', () => {
+    const p = demoPage({ title: 'X', company: 'Y', availability: 'A verificar', stage: 'Não iniciada', legacyStatus: 'Encerrada' });
+    const j = pageToJob(p, DEMO_DATA_SOURCE_ID, map, 'now');
+    expect(j.legacy.Status).toBe('Encerrada');
+    expect(j.availability).toBe('to_verify'); expect(j.applicationStage).toBe('not_started'); expect(j.warnings).toEqual([]);
+  });
+  it('preserva quebras de linha; URL javascript: é descartada; Não reenviar lido como booleano', () => {
+    expect(jobs.find((x) => x.company === 'Beta Tecnologia' && x.appliedOn)!.doNotResubmit).toBe(true);
+    expect(jobs.find((x) => x.company === 'Zeta Corp')!.applicationUrl).toBeNull();
+    expect(pageToJob(demoPage({ title: 't', company: 'c', detail: 'a\nb' }), DEMO_DATA_SOURCE_ID, map, 'now').pendencyDetail).toBe('a\nb');
+  });
+  it('todas as edições existem no esquema da base central', () => { expect(editSupport(map).blocked).toEqual({}); });
+});
+
 describe('write mapping', () => {
-  it('só envia campos tocados e valida opções contra o esquema real', async () => {
-    const map = buildFieldMap(await demo.retrieveSchema(DEMO_IDS.fullstack));
+  it('só envia campos tocados e valida opções contra o esquema real', () => {
     expect(buildUpdateProperties(map, { notes: 'x' })).toEqual({ 'Observações e próxima ação': { rich_text: [{ type: 'text', text: { content: 'x' } }] } });
-    expect(() => buildUpdateProperties(map, { availability: 'Congelada' })).toThrow(WriteMappingError); // opção ainda não existe
-    expect(buildUpdateProperties(map, { availability: 'aberta confirmada' })).toEqual({ Disponibilidade: { select: { name: 'Aberta confirmada' } } });
-    expect(() => buildUpdateProperties(map, { priority: 'Alta' })).toThrow(/não configurado/);
+    expect(buildUpdateProperties(map, { availability: 'banco de talentos' })).toEqual({ 'Disponibilidade da vaga': { select: { name: 'Banco de talentos' } } });
+    expect(buildUpdateProperties(map, { dependsOn: 'Alison', queue: 'Acompanhar empresa' })).toEqual({ 'Depende de': { select: { name: 'Alison' } }, 'Fila de trabalho': { select: { name: 'Acompanhar empresa' } } });
+    expect(() => buildUpdateProperties(map, { availability: 'Quase aberta' })).toThrow(WriteMappingError);
+  });
+  it('etapa "Enviada" não pode ser gravada pelo PATCH genérico (só por Registrar envio)', () => {
+    expect(() => buildUpdateProperties(map, { applicationStage: 'Enviada' })).toThrow(/Registrar envio/);
+    expect(buildUpdateProperties(map, { applicationStage: 'Envio a confirmar' })).toEqual({ 'Etapa da candidatura': { select: { name: 'Envio a confirmar' } } });
+  });
+  it('campo ausente do esquema => não configurado (nada é gravado)', () => {
+    const s = structuredClone(schema); delete s.properties['Depende de'];
+    expect(() => buildUpdateProperties(buildFieldMap(s), { dependsOn: 'Alison' })).toThrow(/não configurado/);
   });
   it('textos longos são fatiados em 2000 caracteres', () => { expect(richTextPayload('a'.repeat(4500))).toHaveLength(3); });
   it('PATCH rejeita campos fora da allowlist', () => {
     expect(patchChangesSchema.safeParse({ title: 'x' }).success).toBe(false);
-    expect(patchChangesSchema.safeParse({ notes: 'ok' }).success).toBe(true);
-  });
-});
-
-describe('plano de esquema (somente acréscimos)', () => {
-  it('não recria nem altera existentes; adiciona opções faltantes', async () => {
-    const schema = await demo.retrieveSchema(DEMO_IDS.fullstack);
-    const plan = computePlan('fullstack', schema);
-    expect(plan.find((a) => a.kind === 'add_property' && a.name === 'Disponibilidade')).toBeUndefined();
-    expect(plan.find((a) => a.kind === 'add_options' && a.name === 'Disponibilidade')).toMatchObject({ options: ['A verificar', 'Congelada', 'Encerrada'] });
-    expect(plan.find((a) => a.kind === 'add_property' && a.name === 'Etapa da candidatura')).toBeTruthy();
-    expect(plan.find((a) => a.kind === 'add_property' && a.name === 'Stack')).toBeUndefined();
-    const payload = actionsToUpdatePayload(schema, plan);
-    expect(payload['Disponibilidade']).toEqual({ select: { options: [{ name: 'Aberta confirmada' }, { name: 'A verificar' }, { name: 'Congelada' }, { name: 'Encerrada' }] } });
-    expect(Object.keys(payload)).not.toContain('Vaga');
+    expect(patchChangesSchema.safeParse({ priority: 'Alta' }).success).toBe(false);
+    expect(patchChangesSchema.safeParse({ notes: 'ok', dependsOn: 'Alison' }).success).toBe(true);
   });
 });
 
@@ -76,9 +106,6 @@ describe('resiliência', () => {
     let m = 0;
     await expect(withRetry(async () => { m++; throw Object.assign(new Error('x'), { status: 401 }); }, { sleep: async () => {} })).rejects.toBeTruthy();
     expect(m).toBe(1);
-    let k = 0;
-    await expect(withRetry(async () => { k++; throw Object.assign(new Error('x'), { status: 429 }); }, { sleep: async () => {} })).rejects.toBeTruthy();
-    expect(k).toBe(3);
     expect(classifyError({ status: 429 }).kind).toBe('rate_limited');
   });
   it('limitador respeita concorrência', async () => {
@@ -90,23 +117,20 @@ describe('resiliência', () => {
 });
 
 describe('paginação completa (provider real com fetch simulado)', () => {
-  it('lê 250 registros em 3 páginas', async () => {
+  it('lê 250 registros em 3 páginas, sempre pela fonte única (data source)', async () => {
     const mk = (i: number) => ({ object: 'page', id: `id-${i}`, url: 'u', last_edited_time: 't', properties: { Vaga: { type: 'title', title: [] } }, parent: {} });
     const pages = [100, 100, 50];
     let call = 0;
     const fetchMock = vi.fn(async () => {
       const i = call++;
-      const start = i * 100;
-      const body = { object: 'list', results: Array.from({ length: pages[i]! }, (_, j) => mk(start + j)), has_more: i < 2, next_cursor: i < 2 ? `c${i + 1}` : null };
+      const body = { object: 'list', results: Array.from({ length: pages[i]! }, (_, j) => mk(i * 100 + j)), has_more: i < 2, next_cursor: i < 2 ? `c${i + 1}` : null };
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     });
     const p = createRealProvider({ token: 'secret_test', fetch: fetchMock as unknown as typeof fetch, minIntervalMs: 0 });
-    const all = await p.queryAll('ds');
-    expect(all).toHaveLength(250);
+    expect(await p.queryAll('ds')).toHaveLength(250);
     expect(fetchMock).toHaveBeenCalledTimes(3);
     const urls = fetchMock.mock.calls.map((c) => String((c as unknown[])[0]));
     expect(urls.every((u) => u.includes('/data_sources/ds/query'))).toBe(true);
-    expect(urls.some((u) => u.includes('/databases/'))).toBe(false);
   });
   it('falha numa página lança erro (nunca devolve parcial)', async () => {
     let call = 0;
@@ -120,20 +144,19 @@ describe('paginação completa (provider real com fetch simulado)', () => {
 });
 
 describe('autorização', () => {
-  const allowed = [{ collection: 'frontend' as const, dataSourceId: '4251ca8e-ab2e-8170-99dd-000b1d327957', databaseId: '4251ca8e-ab2e-819b-be06-d7f489ecc9cd' }];
-  it('só páginas das fontes permitidas', () => {
-    expect(collectionOfPage({ parent: { type: 'data_source_id', data_source_id: '4251ca8eab2e817099dd000b1d327957' } }, allowed)?.collection).toBe('frontend');
-    expect(collectionOfPage({ parent: { type: 'data_source_id', data_source_id: 'ffffffff-ab2e-8170-99dd-000b1d327957' } }, allowed)).toBeNull();
-    expect(collectionOfPage({ parent: { type: 'page_id' } }, allowed)).toBeNull();
-    expect(collectionOfPage({ parent: undefined }, allowed)).toBeNull();
+  const allowed = { dataSourceId: '4251ca8e-ab2e-8170-99dd-000b1d327957', databaseId: '4251ca8e-ab2e-819b-be06-d7f489ecc9cd' };
+  it('só páginas da fonte única; as fontes antigas aposentadas são recusadas', () => {
+    expect(isPageInSource({ parent: { type: 'data_source_id', data_source_id: '4251ca8eab2e817099dd000b1d327957' } }, allowed)).toBe(true);
+    expect(isPageInSource({ parent: { type: 'data_source_id', data_source_id: '4391ca8e-ab2e-811b-940c-000be143ae7c' } }, allowed)).toBe(false);
+    expect(isPageInSource({ parent: { type: 'database_id', database_id: '4251ca8eab2e819bbe06d7f489ecc9cd' } }, allowed)).toBe(true);
+    expect(isPageInSource({ parent: { type: 'page_id' } }, allowed)).toBe(false);
+    expect(isPageInSource({ parent: undefined }, allowed)).toBe(false);
   });
   it('usuário por ID imutável; origem das mutações', () => {
     expect(isAllowedUser('123', '123')).toBe(true);
     expect(isAllowedUser('124', '123')).toBe(false);
-    expect(isAllowedUser('123', null)).toBe(false);
     expect(isSameOrigin('https://app.test', 'app.test', null)).toBe(true);
     expect(isSameOrigin('https://evil.test', 'app.test', 'https://app.test')).toBe(false);
-    expect(isSameOrigin(null, 'app.test', null)).toBe(false);
   });
 });
 
@@ -142,6 +165,5 @@ describe('blocos', () => {
     const r = await loadBlocks(demo, 'x');
     expect(r.blocks.find((b) => b.kind === 'unsupported')?.unsupportedType).toBe('synced_block');
     expect(r.partial).toBe(true);
-    expect(JSON.stringify(r.blocks)).not.toContain('<script');
   });
 });

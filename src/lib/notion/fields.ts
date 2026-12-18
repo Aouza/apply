@@ -1,57 +1,80 @@
-import type { CollectionKey } from '../domain/types';
 import type { DataSourceSchema, SchemaProperty } from './types';
 import { fold } from '../domain/text';
 
 export type FieldKey =
-  | 'title' | 'company' | 'identifier' | 'applicationUrl' | 'source' | 'stack' | 'level' | 'profile'
-  | 'workMode' | 'contract' | 'legacyStatus' | 'availability' | 'applicationStage' | 'analysisStage'
-  | 'priority' | 'opportunityType' | 'evidenceUrl' | 'verifiedAt' | 'applicationConfirmation'
-  | 'legacyNextAction' | 'notes' | 'doNotResubmit' | 'appliedOn' | 'operationalUpdatedAt'
-  | 'lastChecked' | 'followReason' | 'researchSituation' | 'backendRequired' | 'alsoWeb' | 'restrictions';
+  // identificação e anúncio
+  | 'title' | 'company' | 'identifier' | 'applicationUrl' | 'source' | 'stack' | 'workMode' | 'contract'
+  // classificação normalizada (fonte de verdade)
+  | 'areas' | 'seniority' | 'availability' | 'applicationStage' | 'queue'
+  | 'origin' | 'organizedReason' | 'organizedAt'
+  // pendência e atuação
+  | 'pendencyReasons' | 'dependsOn' | 'pendencyDetail' | 'pendencyUrl' | 'webRole' | 'mobileRole' | 'reactWeb'
+  // candidatura e verificação
+  | 'applicationConfirmation' | 'appliedOn' | 'doNotResubmit' | 'verifiedAt' | 'evidenceUrl' | 'lastChecked'
+  | 'nextAction' | 'notes' | 'restrictions' | 'backendRequired' | 'alsoWeb' | 'operationalUpdatedAt'
+  // legados (somente histórico; nunca prevalecem)
+  | 'legacyStatus' | 'legacyLevel' | 'legacyProfile' | 'legacyAvailability' | 'researchSituation' | 'followReason';
 
 interface FieldDef { names: string[]; types: string[]; label: string }
 
-/** Nomes humanos de referência (spec §7/§10). O mapeamento real é resolvido contra o esquema vivo. */
+const d = (name: string, types: string[]): FieldDef => ({ names: [name], types, label: name });
+
+/** Nomes humanos de referência. O mapeamento real é resolvido contra o esquema vivo (por nome e tipo). */
 export const FIELD_DEFS: Record<FieldKey, FieldDef> = {
-  title: { names: ['Vaga'], types: ['title'], label: 'Vaga' },
-  company: { names: ['Empresa'], types: ['rich_text'], label: 'Empresa' },
-  identifier: { names: ['Identificador'], types: ['rich_text'], label: 'Identificador' },
-  applicationUrl: { names: ['Link'], types: ['url'], label: 'Link' },
-  source: { names: ['Fonte'], types: ['rich_text', 'url', 'select', 'multi_select'], label: 'Fonte' },
-  stack: { names: ['Stack'], types: ['rich_text', 'multi_select'], label: 'Stack' },
-  level: { names: ['Nível'], types: ['select'], label: 'Nível' },
-  profile: { names: ['Perfil'], types: ['select'], label: 'Perfil' },
-  workMode: { names: ['Modalidade'], types: ['select'], label: 'Modalidade' },
-  contract: { names: ['Contrato'], types: ['select'], label: 'Contrato' },
-  legacyStatus: { names: ['Status'], types: ['select', 'status'], label: 'Status' },
-  availability: { names: ['Disponibilidade'], types: ['select'], label: 'Disponibilidade' },
-  applicationStage: { names: ['Etapa da candidatura'], types: ['select'], label: 'Etapa da candidatura' },
-  analysisStage: { names: ['Andamento da análise'], types: ['select'], label: 'Andamento da análise' },
-  priority: { names: ['Prioridade'], types: ['select'], label: 'Prioridade' },
-  opportunityType: { names: ['Tipo de oportunidade'], types: ['select'], label: 'Tipo de oportunidade' },
-  evidenceUrl: { names: ['Evidência de disponibilidade'], types: ['url'], label: 'Evidência de disponibilidade' },
-  verifiedAt: { names: ['Verificada em'], types: ['date'], label: 'Verificada em' },
-  applicationConfirmation: { names: ['Confirmação da candidatura'], types: ['rich_text'], label: 'Confirmação da candidatura' },
-  legacyNextAction: { names: ['Próxima ação'], types: ['rich_text'], label: 'Próxima ação' },
-  notes: { names: ['Observações e próxima ação'], types: ['rich_text'], label: 'Observações e próxima ação' },
-  doNotResubmit: { names: ['Não reenviar'], types: ['checkbox'], label: 'Não reenviar' },
-  appliedOn: { names: ['Data de envio'], types: ['date'], label: 'Data de envio' },
-  operationalUpdatedAt: { names: ['Atualização do registro'], types: ['date'], label: 'Atualização do registro' },
-  lastChecked: { names: ['Última checagem'], types: ['date'], label: 'Última checagem' },
-  followReason: { names: ['Motivo para acompanhar'], types: ['select'], label: 'Motivo para acompanhar' },
-  researchSituation: { names: ['Situação da pesquisa'], types: ['select'], label: 'Situação da pesquisa' },
-  backendRequired: { names: ['Backend obrigatório'], types: ['checkbox'], label: 'Backend obrigatório' },
-  alsoWeb: { names: ['Também exige web'], types: ['select'], label: 'Também exige web' },
-  restrictions: { names: ['Restrições e lacunas'], types: ['rich_text'], label: 'Restrições e lacunas' },
+  title: d('Vaga', ['title']),
+  company: d('Empresa', ['rich_text']),
+  identifier: d('Identificador', ['rich_text']),
+  applicationUrl: d('Link', ['url']),
+  source: d('Fonte', ['url', 'rich_text', 'select', 'multi_select']),
+  stack: d('Stack', ['rich_text', 'multi_select']),
+  workMode: d('Modalidade', ['select']),
+  contract: d('Contrato', ['select']),
+  areas: d('Área', ['multi_select']),
+  seniority: d('Senioridade', ['select']),
+  availability: d('Disponibilidade da vaga', ['select']),
+  applicationStage: d('Etapa da candidatura', ['select']),
+  queue: d('Fila de trabalho', ['select']),
+  origin: d('Origem do registro', ['select', 'rich_text', 'multi_select']),
+  organizedReason: d('Motivo da organização', ['select', 'rich_text']),
+  organizedAt: d('Organizado em', ['date']),
+  pendencyReasons: d('Motivos de pendência', ['multi_select']),
+  dependsOn: d('Depende de', ['select']),
+  pendencyDetail: d('Detalhe da pendência', ['rich_text']),
+  pendencyUrl: d('Link da pendência', ['url']),
+  webRole: d('Atuação web', ['select']),
+  mobileRole: d('Atuação mobile', ['select']),
+  reactWeb: d('React web na vaga', ['select']),
+  applicationConfirmation: d('Confirmação da candidatura', ['rich_text']),
+  appliedOn: d('Data de envio', ['date']),
+  doNotResubmit: d('Não reenviar', ['checkbox']),
+  verifiedAt: d('Verificada em', ['date']),
+  evidenceUrl: d('Evidência de disponibilidade', ['url']),
+  lastChecked: d('Última checagem', ['date']),
+  nextAction: d('Próxima ação', ['rich_text']),
+  notes: d('Observações e próxima ação', ['rich_text']),
+  restrictions: d('Restrições e lacunas', ['rich_text']),
+  backendRequired: d('Backend obrigatório', ['checkbox']),
+  alsoWeb: d('Também exige web', ['select', 'rich_text']),
+  operationalUpdatedAt: d('Atualização do registro', ['date']),
+  legacyStatus: d('Status', ['select', 'status']),
+  legacyLevel: d('Nível', ['select']),
+  legacyProfile: d('Perfil', ['select']),
+  legacyAvailability: d('Disponibilidade', ['select']),
+  researchSituation: d('Situação da pesquisa', ['select']),
+  followReason: d('Motivo para acompanhar', ['select']),
 };
 
-/** Campos que a coleção deveria ter hoje (spec §7); ausentes aparecem no diagnóstico como informação. */
-export const EXPECTED_TODAY: Record<CollectionKey, FieldKey[]> = {
-  frontend: ['title', 'company', 'identifier', 'applicationUrl', 'legacyStatus', 'workMode', 'contract', 'legacyNextAction', 'doNotResubmit', 'appliedOn', 'operationalUpdatedAt'],
-  fullstack: ['title', 'company', 'identifier', 'applicationUrl', 'source', 'stack', 'level', 'profile', 'workMode', 'contract', 'notes', 'lastChecked', 'availability', 'researchSituation', 'legacyStatus', 'legacyNextAction', 'doNotResubmit', 'operationalUpdatedAt', 'followReason'],
-  future: ['title', 'company', 'applicationUrl', 'source', 'profile', 'level', 'stack', 'workMode', 'contract', 'followReason', 'researchSituation', 'notes', 'lastChecked'],
-  mobile: ['title', 'company', 'identifier', 'applicationUrl', 'source', 'stack', 'level', 'profile', 'workMode', 'contract', 'notes', 'lastChecked', 'researchSituation', 'backendRequired', 'alsoWeb', 'restrictions'],
-  senior: ['title', 'company', 'identifier', 'applicationUrl', 'source', 'stack', 'level', 'profile', 'workMode', 'contract', 'notes', 'lastChecked', 'researchSituation', 'backendRequired', 'alsoWeb', 'restrictions'],
+/** Campos que a base central deve ter (reportados no diagnóstico quando ausentes). */
+export const EXPECTED_FIELDS: FieldKey[] = [
+  'title', 'company', 'identifier', 'applicationUrl', 'source', 'stack', 'workMode', 'contract',
+  'areas', 'seniority', 'availability', 'applicationStage', 'queue',
+  'pendencyReasons', 'dependsOn', 'pendencyDetail', 'pendencyUrl', 'webRole', 'mobileRole', 'reactWeb',
+  'applicationConfirmation', 'appliedOn', 'doNotResubmit', 'verifiedAt', 'lastChecked', 'nextAction', 'notes',
+];
+
+/** Campos de que a classificação de perfis depende (sem eles os cartões mostram "—", nunca zero). */
+export const CLASSIFICATION_FIELDS: Partial<Record<FieldKey, 'areas' | 'seniority' | 'webRole' | 'mobileRole' | 'reactWeb'>> = {
+  areas: 'areas', seniority: 'seniority', webRole: 'webRole', mobileRole: 'mobileRole', reactWeb: 'reactWeb',
 };
 
 export interface ResolvedField { key: FieldKey; name: string; id: string; type: string; options: string[] }
@@ -71,6 +94,11 @@ export function buildFieldMap(schema: DataSourceSchema): FieldMap {
   return map;
 }
 
-export function missingFields(collection: CollectionKey, map: FieldMap): FieldKey[] {
-  return EXPECTED_TODAY[collection].filter((k) => !map[k]);
+export function missingFields(map: FieldMap): FieldKey[] {
+  return EXPECTED_FIELDS.filter((k) => !map[k]);
+}
+
+/** Campos de classificação ausentes do esquema, na forma usada pelos recortes. */
+export function missingClassification(map: FieldMap): ('areas' | 'seniority' | 'webRole' | 'mobileRole' | 'reactWeb')[] {
+  return (Object.keys(CLASSIFICATION_FIELDS) as FieldKey[]).filter((k) => !map[k]).map((k) => CLASSIFICATION_FIELDS[k]!);
 }

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { todayCivil, formatCivil } from '@/lib/domain/text';
-import type { JobRecord } from '@/lib/domain/types';
+import { APPLICATION_STAGE_LABEL, type JobRecord } from '@/lib/domain/types';
 import { fetchJson, ApiClientError } from '@/components/api';
 import { Banner } from '@/components/feedback/feedback';
 import { btnGhost, btnPrimary, input, Modal } from '@/components/ui';
@@ -11,7 +11,7 @@ export function RegisterDialog({ open, onClose, record, onSaved }: { open: boole
 }
 
 function Inner({ onClose, record, onSaved }: { onClose: () => void; record: JobRecord; onSaved: (r: JobRecord) => void }) {
-  const prior = !!record.appliedOn || ['sent', 'existing', 'contact', 'interview', 'rejected'].includes(record.applicationStage);
+  const prior = !!record.appliedOn || ['sent', 'contact', 'interview', 'rejected'].includes(record.applicationStage);
   const protectedFlag = record.doNotResubmit === true;
   const [date, setDate] = useState(todayCivil());
   const [confirmed, setConfirmed] = useState(false);
@@ -41,7 +41,7 @@ function Inner({ onClose, record, onSaved }: { onClose: () => void; record: JobR
     <form onSubmit={submit} className="space-y-3">
       <Banner tone="info">Isto <strong>apenas registra</strong> uma candidatura que você já concluiu fora do app. Nenhum currículo ou mensagem é enviado.</Banner>
       {err && <Banner tone="error" title="Não foi possível registrar">{err}</Banner>}
-      {prior && <Banner tone="warn" title="Já existe envio registrado">Data de envio: {formatCivil(record.appliedOn)} · etapa: {record.applicationStageOrigin ?? 'informada'}. Para evitar uma segunda candidatura acidental, só é possível <em>corrigir</em> o registro existente.
+      {prior && <Banner tone="warn" title="Já existe envio registrado">Data de envio: {formatCivil(record.appliedOn)} · etapa: {APPLICATION_STAGE_LABEL[record.applicationStage]}. Para evitar uma segunda candidatura acidental, só é possível <em>corrigir</em> o registro existente.
         <label className="mt-2 flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={correct} onChange={(e) => setCorrect(e.target.checked)} />Estou corrigindo o registro existente (não é uma nova inscrição)</label></Banner>}
       {protectedFlag && <Banner tone="error" title="Proteção “Não reenviar”">Revise esta proteção antes de registrar.
         {!prior && <label className="mt-2 flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={ack} onChange={(e) => setAck(e.target.checked)} />Revisei a proteção e quero registrar mesmo assim</label>}</Banner>}

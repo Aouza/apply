@@ -1,16 +1,16 @@
-/* Somente leitura. Mostra campos encontrados/ausentes por fonte. */
-import { EXPECTED_TODAY, FIELD_DEFS, buildFieldMap, type FieldKey } from '../src/lib/notion/fields';
-import { loadEnv, readSchemas } from './_env.mts';
+/* Somente leitura. Confere a base central: campos esperados, classificação e plano aditivo. */
+import { EXPECTED_FIELDS, FIELD_DEFS, buildFieldMap, missingClassification } from '../src/lib/notion/fields';
+import { computePlan } from '../src/lib/notion/schema-plan';
+import { loadEnv, readSchema } from './_env.mts';
 
 loadEnv();
-const res = await readSchemas();
-for (const { collection, id, schema } of res) {
-  const map = buildFieldMap(schema);
-  const missing = EXPECTED_TODAY[collection].filter((k) => !map[k]);
-  const extra = (Object.keys(FIELD_DEFS) as FieldKey[]).filter((k) => map[k] && !EXPECTED_TODAY[collection].includes(k));
-  console.log(`\n## ${collection} — ${schema.title} (${id})`);
-  console.log(`Propriedades reais: ${Object.values(schema.properties).map((p) => `${p.name}:${p.type}`).join(', ')}`);
-  console.log(`Esperadas hoje e ausentes: ${missing.map((k) => FIELD_DEFS[k].label).join(', ') || 'nenhuma'}`);
-  console.log(`Campos novos já presentes: ${extra.map((k) => FIELD_DEFS[k].label).join(', ') || 'nenhum'}`);
-}
+const { id, schema } = await readSchema();
+const map = buildFieldMap(schema);
+const missing = EXPECTED_FIELDS.filter((k) => !map[k]);
+console.log(`\n## ${schema.title} (${id})`);
+console.log(`Propriedades reais: ${Object.values(schema.properties).map((p) => `${p.name}:${p.type}`).join(', ')}`);
+console.log(`Campos esperados ausentes: ${missing.map((k) => FIELD_DEFS[k].label).join(', ') || 'nenhum'}`);
+console.log(`Classificação sem campo: ${missingClassification(map).join(', ') || 'nenhuma'}`);
+const plan = computePlan(schema);
+console.log(`Plano aditivo: ${plan.length ? plan.map((a) => `${a.kind} ${a.name}`).join('; ') : 'vazio (esquema pronto)'}`);
 console.log('\nNenhuma escrita realizada.');

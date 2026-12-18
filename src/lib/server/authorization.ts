@@ -1,24 +1,20 @@
-import type { CollectionKey } from '../domain/types';
 import type { NotionPage } from '../notion/types';
 
 export const normId = (s: string | null | undefined) => (s ?? '').replace(/-/g, '').toLowerCase();
 export const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
 export const isUuid = (s: string) => UUID_RE.test(s);
 
-export interface AllowedSource { collection: CollectionKey; dataSourceId: string; databaseId?: string | null }
+export interface AllowedSource { dataSourceId: string; databaseId?: string | null }
 
 /**
- * A página pertence a uma das três fontes permitidas? Retorna a coleção ou null.
+ * A página pertence à fonte única permitida?
  * Nunca confia em parent enviado pelo navegador: o `parent` vem da resposta do Notion.
  */
-export function collectionOfPage(page: Pick<NotionPage, 'parent'>, allowed: AllowedSource[]): AllowedSource | null {
+export function isPageInSource(page: Pick<NotionPage, 'parent'>, allowed: AllowedSource): boolean {
   const ds = normId(page.parent?.data_source_id);
   const db = normId(page.parent?.database_id);
-  for (const a of allowed) {
-    if (ds && ds === normId(a.dataSourceId)) return a;
-    if (!ds && db && a.databaseId && db === normId(a.databaseId)) return a;
-  }
-  return null;
+  if (ds) return ds === normId(allowed.dataSourceId);
+  return !!db && !!allowed.databaseId && db === normId(allowed.databaseId);
 }
 
 /** Autorização do usuário: ID numérico imutável do GitHub. */

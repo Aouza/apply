@@ -1,55 +1,66 @@
-export type CollectionKey = 'frontend' | 'fullstack' | 'future' | 'mobile' | 'senior';
-export const COLLECTIONS: CollectionKey[] = ['frontend', 'fullstack', 'future', 'mobile', 'senior'];
-/** Só Front-end e Full Stack acompanham candidatura (etapa, envio, não reenviar). As demais são mapeamentos. */
-export const tracksApplication = (c: CollectionKey) => c === 'frontend' || c === 'fullstack';
-/** Rota da aba de cada coleção. */
-export const COLLECTION_ROUTE: Record<CollectionKey, string> = { frontend: '/frontend', fullstack: '/fullstack', future: '/future', mobile: '/mobile', senior: '/senior' };
-export const COLLECTION_LABEL: Record<CollectionKey, string> = {
-  frontend: 'Front-end',
-  fullstack: 'Full Stack',
-  future: 'Futuras',
-  mobile: 'Mobile',
-  senior: 'Sênior',
-};
-export const COLLECTION_NOTION_NAME: Record<CollectionKey, string> = {
-  frontend: 'Controle de candidaturas',
-  fullstack: 'Full Stack — vagas mapeadas',
-  future: 'Mapa de empresas — vagas encerradas e potenciais',
-  mobile: 'Mobile React Native — vagas mapeadas',
-  senior: 'Sênior — Front-end e Mobile React',
-};
+/**
+ * Modelo de domínio da base central única ("Vagas — base central").
+ * Sem SDK do Notion. Valores desconhecidos nunca viram "ausência" ou zero.
+ */
 
-export type Availability = 'open' | 'to_verify' | 'frozen' | 'closed' | 'unknown';
+export type Availability = 'open' | 'to_verify' | 'frozen' | 'closed' | 'talent_bank' | 'unknown';
 export type ApplicationStage =
-  | 'unknown' | 'not_sent' | 'incomplete' | 'pending_confirmation' | 'sent'
-  | 'existing' | 'contact' | 'interview' | 'rejected';
-export type AnalysisStage = 'unknown' | 'mapped' | 'read' | 'evaluated';
+  | 'unknown'            // campo vazio: dado ausente
+  | 'to_confirm'         // "A confirmar": histórico incerto
+  | 'not_started'        // "Não iniciada"
+  | 'incomplete'         // "Cadastro incompleto"
+  | 'send_to_confirm'    // "Envio a confirmar"
+  | 'sent'               // "Enviada"
+  | 'contact'            // "Contato recebido"
+  | 'interview'          // "Entrevista"
+  | 'rejected';          // "Não avançou"
 
-/** Nomes das opções no Notion (e rótulos exibidos). 'unknown' não é uma opção gravável. */
+/** Nomes exatos das opções no Notion (também usados como rótulos). 'unknown' não é gravável. */
 export const AVAILABILITY_LABEL: Record<Availability, string> = {
   open: 'Aberta confirmada',
   to_verify: 'A verificar',
   frozen: 'Congelada',
   closed: 'Encerrada',
+  talent_bank: 'Banco de talentos',
   unknown: 'Não informada',
 };
 export const APPLICATION_STAGE_LABEL: Record<ApplicationStage, string> = {
   unknown: 'Não informada',
-  not_sent: 'Não enviada',
+  to_confirm: 'A confirmar',
+  not_started: 'Não iniciada',
   incomplete: 'Cadastro incompleto',
-  pending_confirmation: 'Confirmação pendente',
+  send_to_confirm: 'Envio a confirmar',
   sent: 'Enviada',
-  existing: 'Inscrição existente',
   contact: 'Contato recebido',
   interview: 'Entrevista',
   rejected: 'Não avançou',
 };
-export const ANALYSIS_STAGE_LABEL: Record<AnalysisStage, string> = {
-  unknown: 'Não informado',
-  mapped: 'Mapeada',
-  read: 'Descrição lida',
-  evaluated: 'Requisitos avaliados',
-};
+
+/** Opções conhecidas de "Fila de trabalho". */
+export const QUEUE = {
+  evaluate: 'Avaliar vaga',
+  ready: 'Pronta para candidatar',
+  completeRegistration: 'Completar cadastro',
+  confirmSend: 'Confirmar envio',
+  followApplication: 'Acompanhar candidatura',
+  followCompany: 'Acompanhar empresa',
+  closed: 'Encerrada',
+  outOfFocus: 'Fora do foco',
+  reviewHistory: 'Revisar histórico',
+  processDone: 'Processo finalizado',
+} as const;
+
+/** Opções de "Motivos de pendência". */
+export const REASON = {
+  completeRegistration: 'Completar cadastro',
+  confirmEmail: 'Confirmar e-mail',
+  captcha: 'CAPTCHA',
+  login: 'Login/acesso',
+  data: 'Dados/documentos',
+  platformError: 'Erro da plataforma',
+  confirmSend: 'Confirmar envio',
+  other: 'Outro',
+} as const;
 
 export function codeFromLabel<T extends string>(table: Record<T, string>, label: string | null | undefined): T | null {
   if (!label) return null;
@@ -62,20 +73,18 @@ export interface DuplicateRef {
   pageId: string;
   title: string;
   company: string | null;
-  collection: CollectionKey;
   notionUrl: string;
   strength: 'strong' | 'review';
   reason: string;
 }
 
 export type EditKey =
-  | 'nextAction' | 'notes' | 'availability' | 'applicationStage' | 'analysisStage'
-  | 'priority' | 'legacyStatus' | 'doNotResubmit';
+  | 'nextAction' | 'notes' | 'availability' | 'applicationStage' | 'queue'
+  | 'dependsOn' | 'pendencyDetail' | 'doNotResubmit';
 
 export interface JobRecord {
   pageId: string;
   sourceDataSourceId: string;
-  collection: CollectionKey;
   notionUrl: string;
   title: string;
   company: string | null;
@@ -83,26 +92,34 @@ export interface JobRecord {
   applicationUrl: string | null;
   sourceUrl: string | null;
   sourceLabel: string | null;
-  profile: string | null;
-  inferredProfile: string | null; // "Inferido pelo título" — nunca persistido
+  /** Área (multi-seleção): Front-end, Full Stack, Mobile, A confirmar. */
+  areas: string[];
   seniority: string | null;
   technologies: string[];
   workMode: string | null;
   contract: string | null;
   availability: Availability;
-  availabilityOrigin: string | null;
   applicationStage: ApplicationStage;
-  applicationStageOrigin: string | null;
-  analysisStage: AnalysisStage;
-  opportunityType: string | null;
-  priority: string | null;
-  discarded: boolean;
-  followReason: string | null;
-  researchSituation: string | null;
+  /** Fila de trabalho (rótulo do Notion). */
+  queue: string | null;
+  origin: string | null;
+  organizedReason: string | null;
+  organizedAt: string | null;
+  pendencyReasons: string[];
+  dependsOn: string | null;
+  pendencyDetail: string | null;
+  pendencyUrl: string | null;
+  /** Classificações independentes (rótulos do Notion; null = campo vazio ou ausente). */
+  webRole: string | null;
+  mobileRole: string | null;
+  reactWeb: string | null;
+  backendRequired: boolean | null;
+  alsoWeb: string | null;
+  restrictions: string | null;
   doNotResubmit: boolean | null;
   nextAction: string | null;
   notes: string | null;
-  appliedOn: string | null; // YYYY-MM-DD, data civil
+  appliedOn: string | null;
   applicationConfirmation: string | null;
   availabilityVerifiedAt: string | null;
   availabilityEvidenceUrl: string | null;
@@ -110,11 +127,10 @@ export interface JobRecord {
   operationalUpdatedAt: string | null;
   notionLastEditedAt: string;
   fetchedAt: string;
-  rawStatuses: Record<string, string | null>;
+  /** Campos antigos: só histórico/exibição. Nunca prevalecem sobre os campos normalizados. */
+  legacy: Record<string, string | null>;
   warnings: string[];
   duplicates: DuplicateRef[];
   editableFields: EditKey[];
   editBlocked: Partial<Record<EditKey, string>>;
-  /** Campos específicos de algumas tabelas (ex.: Mobile). Só exibição. */
-  extras: { label: string; value: string }[];
 }

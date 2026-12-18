@@ -1,7 +1,6 @@
-import { Suspense } from 'react';
-import { JobList } from '@/components/jobs/JobList';
-import { Loading } from '@/components/feedback/feedback';
+import { redirectLegacy } from '@/lib/server/legacy-redirect';
 
-export default function Page() {
-  return <Suspense fallback={<Loading />}><JobList collection="future" /></Suspense>;
+/** A antiga aba "Futuras" (encerradas, bancos e acompanhamento de empresas) agora é "Empresas". */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return redirectLegacy('/empresas', null, await searchParams);
 }

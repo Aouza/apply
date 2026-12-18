@@ -1,23 +1,34 @@
 import 'server-only';
-import type { CollectionKey } from '../domain/types';
 
-export interface SourceConfig { collection: CollectionKey; dataSourceId: string | null; databaseId: string | null }
+export interface SourceConfig { dataSourceId: string | null; databaseId: string | null }
 
 const e = (k: string) => (process.env[k] ?? '').trim() || null;
+const norm = (s: string | null) => (s ?? '').replace(/-/g, '').toLowerCase();
 
-const OPTIONAL = ['mobile', 'senior'];
+/**
+ * Fontes antigas, hoje vazias/aposentadas após a consolidação na base central.
+ * Nunca são consultadas: se alguém as configurar como fonte, o app recusa com mensagem clara.
+ */
+export const RETIRED_SOURCE_IDS = [
+  '4391ca8e-ab2e-811b-940c-000be143ae7c', // Full Stack
+  '4391ca8e-ab2e-81ce-8a7a-000b51086c7f', // Futuras
+  '43a1ca8e-ab2e-81b1-9e79-000bff67183f', // Mobile
+  '43a1ca8e-ab2e-81af-b006-000b2269676d', // Sênior
+];
+
 export const isDemo = () => e('DEMO_MODE') === 'true';
 /** Atalho de login só em desenvolvimento: nunca em produção. */
 export const demoAuthBypass = () => isDemo() && process.env.NODE_ENV !== 'production';
 
-export function sourceConfigs(): SourceConfig[] {
-  return [
-    { collection: 'frontend', dataSourceId: e('NOTION_FRONTEND_DATA_SOURCE_ID'), databaseId: e('NOTION_FRONTEND_DATABASE_ID') },
-    { collection: 'fullstack', dataSourceId: e('NOTION_FULLSTACK_DATA_SOURCE_ID'), databaseId: e('NOTION_FULLSTACK_DATABASE_ID') },
-    { collection: 'future', dataSourceId: e('NOTION_FUTURE_DATA_SOURCE_ID'), databaseId: e('NOTION_FUTURE_DATABASE_ID') },
-    { collection: 'mobile', dataSourceId: e('NOTION_MOBILE_DATA_SOURCE_ID'), databaseId: e('NOTION_MOBILE_DATABASE_ID') },
-    { collection: 'senior', dataSourceId: e('NOTION_SENIOR_DATA_SOURCE_ID'), databaseId: e('NOTION_SENIOR_DATABASE_ID') },
-  ];
+/**
+ * Fonte única ("Vagas — base central"). `NOTION_FRONTEND_DATA_SOURCE_ID` é aceito como alternativa
+ * porque a base central é a antiga fonte Front-end (mesmo ID); as demais variáveis antigas são ignoradas.
+ */
+export function sourceConfig(): SourceConfig {
+  return {
+    dataSourceId: e('NOTION_DATA_SOURCE_ID') ?? e('NOTION_FRONTEND_DATA_SOURCE_ID'),
+    databaseId: e('NOTION_DATABASE_ID') ?? e('NOTION_FRONTEND_DATABASE_ID'),
+  };
 }
 
 export function authProblems(): string[] {
@@ -31,8 +42,9 @@ export function dataProblems(): string[] {
   if (isDemo()) return [];
   const p: string[] = [];
   if (!e('NOTION_TOKEN')) p.push('NOTION_TOKEN ausente.');
-  // Mobile e Sênior são opcionais: sem ID aparecem como "não configuradas", sem bloquear o app.
-  for (const s of sourceConfigs()) if (!s.dataSourceId && !OPTIONAL.includes(s.collection)) p.push(`ID da fonte ${s.collection} ausente.`);
+  const { dataSourceId } = sourceConfig();
+  if (!dataSourceId) p.push('NOTION_DATA_SOURCE_ID ausente (ID da fonte "Vagas — base central").');
+  else if (RETIRED_SOURCE_IDS.some((r) => norm(r) === norm(dataSourceId))) p.push('O ID configurado é de uma fonte antiga já aposentada. Use apenas o ID da base central.');
   return p;
 }
 

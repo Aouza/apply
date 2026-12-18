@@ -1,10 +1,12 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Filter, RefreshCw, X } from 'lucide-react';
+import { Building2, Filter, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { COLLECTION_LABEL, tracksApplication, type CollectionKey, type JobRecord } from '@/lib/domain/types';
-import { parseFilters, serializeFilters, NONE, type Facets, type JobFilters } from '@/lib/domain/filters';
+import type { JobRecord } from '@/lib/domain/types';
+import { parseFilters, serializeFilters, viewHeading, NONE, type Facets, type JobFilters, type View } from '@/lib/domain/filters';
+import { GRUPOS, NIVEIS, PENDING_GROUPS, RECORTE_BY_ID } from '@/lib/domain/selectors';
 import { fetchJson, ApiClientError } from '@/components/api';
 import { Banner, Empty, Skeleton } from '@/components/feedback/feedback';
 import { FilterSheet } from '@/components/filters/FilterSheet';
@@ -14,19 +16,14 @@ import { JobCard } from './JobCard';
 import { SyncButton } from '@/components/layout/SyncButton';
 
 interface Resp {
-  items: JobRecord[]; total: number; collectionTotal: number | null; page: number; pages: number; facets: Facets;
+  items: JobRecord[]; total: number; inventoryTotal: number; page: number; pages: number; facets: Facets;
   meta: { mode: string; fetchedAt: string; sourceStatus: string; sourceError: { message: string } | null; sourceFetchedAt: string | null; complete: boolean };
 }
 
-const QUICK: { label: string; avail: string[] }[] = [
-  { label: 'Todas', avail: [] },
-  { label: 'Abertas', avail: ['open'] },
-  { label: 'A verificar', avail: ['to_verify', NONE] },
-];
-
 const chipLabel = (k: string, v: string) => (v === NONE ? `${k}: não informado` : `${k}: ${v}`);
+const EMPTY_FACETS: Facets = { contract: [], mode: [], level: [], tech: [], fila: [] };
 
-export function JobList({ collection }: { collection: CollectionKey }) {
+export function JobList({ view }: { view: View }) {
   const sp = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -48,31 +45,42 @@ export function JobList({ collection }: { collection: CollectionKey }) {
 
   const qs = serializeFilters(filters).toString();
   const query = useQuery({
-    queryKey: ['jobs', collection, qs],
-    queryFn: () => fetchJson<Resp>(`/api/jobs?collection=${collection}${qs ? `&${qs}` : ''}`),
+    queryKey: ['jobs', view, qs],
+    queryFn: () => fetchJson<Resp>(`/api/jobs?view=${view}${qs ? `&${qs}` : ''}`),
     placeholderData: (p) => p,
   });
   const data = query.data;
   const here = qs ? `${pathname}?${qs}` : pathname;
 
   const chips: { key: string; label: string; remove: () => void }[] = [];
-  (['avail', 'stage', 'analysis', 'contract', 'mode', 'level', 'tech', 'priority'] as const).forEach((k) =>
-    filters[k].forEach((v) => chips.push({ key: `${k}:${v}`, label: chipLabel(({ avail: 'Disp.', stage: 'Etapa', analysis: 'Análise', contract: 'Contrato', mode: 'Modalidade', level: 'Nível', tech: 'Tech', priority: 'Prioridade' })[k], v), remove: () => push({ ...filters, [k]: filters[k].filter((x) => x !== v), page: 1 }) })));
+  if (filters.recorte) chips.push({ key: 'recorte', label: `Perfil: ${RECORTE_BY_ID[filters.recorte].short}`, remove: () => push({ ...filters, recorte: null, nivel: null, page: 1 }) });
+  if (filters.depende) chips.push({ key: 'depende', label: `Depende de: ${filters.depende}`, remove: () => push({ ...filters, depende: null, page: 1 }) });
+  (['disp', 'etapa', 'fila', 'contract', 'mode', 'level', 'tech'] as const).forEach((k) =>
+    filters[k].forEach((v) => chips.push({ key: `${k}:${v}`, label: chipLabel(({ disp: 'Disp.', etapa: 'Etapa', fila: 'Fila', contract: 'Contrato', mode: 'Modalidade', level: 'Senioridade', tech: 'Tech' })[k], v), remove: () => push({ ...filters, [k]: filters[k].filter((x) => x !== v), page: 1 }) })));
   if (filters.dup) chips.push({ key: 'dup', label: 'Possíveis duplicatas', remove: () => push({ ...filters, dup: false, page: 1 }) });
   if (filters.next) chips.push({ key: 'next', label: 'Com próxima ação', remove: () => push({ ...filters, next: false, page: 1 }) });
   if (filters.noresend) chips.push({ key: 'noresend', label: 'Não reenviar', remove: () => push({ ...filters, noresend: false, page: 1 }) });
 
-  const quickActive = (a: string[]) => a.length === filters.avail.length && a.every((x) => filters.avail.includes(x));
+  const heading = viewHeading(view, filters);
+  const groupOptions = view === 'pendencias'
+    ? [{ id: '', label: 'Todas' }, ...PENDING_GROUPS.map((g) => ({ id: g.id as string, label: g.label })), { id: 'bloqueadas', label: 'Bloqueadas' }]
+    : view === 'vagas' ? [{ id: '', label: 'Todas' }, ...GRUPOS.filter((g) => g.id !== 'todas').map((g) => ({ id: g.id as string, label: g.label }))] : [];
+  const showNivel = !!filters.recorte && !RECORTE_BY_ID[filters.recorte].broad;
 
   return (
     <section aria-labelledby="list-title" className="space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h1 id="list-title" className="text-xl font-bold">{COLLECTION_LABEL[collection]}</h1>
-          <p className="text-xs text-muted">{data ? `${data.total} de ${data.collectionTotal ?? '—'} registros (histórico incluído)` : 'Carregando…'}{data?.meta.sourceFetchedAt ? ` · atualizado ${formatInstant(data.meta.sourceFetchedAt)}` : ''}</p>
+          <h1 id="list-title" className="text-xl font-bold">{heading}</h1>
+          <p className="text-xs text-muted" aria-live="polite">
+            {data ? `${data.total} de ${data.inventoryTotal} registros (histórico incluído)` : 'Carregando…'}
+            {data?.meta.sourceFetchedAt ? ` · lido do Notion em ${formatInstant(data.meta.sourceFetchedAt)}` : ''}
+          </p>
         </div>
         <SyncButton />
       </div>
+
+      {view === 'encerradas' && <Link href="/empresas" className={`${btnGhost} w-full sm:w-auto`}><Building2 aria-hidden className="size-4" />Acompanhar empresas</Link>}
 
       <div role="search" className="flex gap-2">
         <div className="min-w-0 flex-1">
@@ -82,16 +90,32 @@ export function JobList({ collection }: { collection: CollectionKey }) {
         <button type="button" className={btnPrimary} onClick={() => setSheet(true)}><Filter aria-hidden className="size-4" />Filtros{chips.length ? ` (${chips.length})` : ''}</button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {QUICK.map((c) => (
-          <button key={c.label} type="button" aria-pressed={quickActive(c.avail)} onClick={() => push({ ...filters, avail: c.avail, page: 1 })}
-            className={`${btnGhost} ${quickActive(c.avail) ? 'border-accent bg-indigo-50' : ''}`}>{c.label}</button>
-        ))}
-        <label className="ml-auto flex items-center gap-2 text-sm">Ordenar
+      {groupOptions.length > 0 && (
+        <div role="group" aria-label="Grupo" className="flex flex-wrap items-center gap-2">
+          {groupOptions.map((c) => {
+            const on = (filters.grupo ?? '') === c.id;
+            return <button key={c.id || 'all'} type="button" aria-pressed={on} onClick={() => push({ ...filters, grupo: c.id || null, page: 1 })} className={`${btnGhost} ${on ? 'border-accent bg-indigo-50' : ''}`}>{c.label}</button>;
+          })}
+        </div>
+      )}
+      {view === 'pendencias' && (
+        <button type="button" aria-pressed={filters.depende === 'Alison'} onClick={() => push({ ...filters, depende: filters.depende === 'Alison' ? null : 'Alison', page: 1 })} className={`${btnGhost} ${filters.depende === 'Alison' ? 'border-accent bg-indigo-50' : ''}`}>Precisa de mim</button>
+      )}
+      {showNivel && (
+        <div role="group" aria-label="Nível" className="flex flex-wrap items-center gap-2">
+          {NIVEIS.map((n) => {
+            const on = filters.nivel === n.id;
+            return <button key={n.id} type="button" aria-pressed={on} onClick={() => push({ ...filters, nivel: on ? null : n.id, page: 1 })} className={`${btnGhost} ${on ? 'border-accent bg-indigo-50' : ''}`}>{n.label}</button>;
+          })}
+        </div>
+      )}
+      {filters.recorte && <p className="text-sm"><Link className="text-accent underline" href={`/vagas?recorte=${filters.recorte}&grupo=todas`}>Ver histórico completo deste perfil →</Link></p>}
+
+      <div className="flex items-center justify-end">
+        <label className="flex items-center gap-2 text-sm">Ordenar
           <select className="min-h-11 rounded-lg border border-slate-400 bg-white px-2" value={filters.sort} onChange={(e) => push({ ...filters, sort: e.target.value as JobFilters['sort'], page: 1 })}>
             <option value="updated">Atualização recente</option>
             <option value="company">Empresa A–Z</option>
-            <option value="priority">Prioridade</option>
           </select>
         </label>
       </div>
@@ -104,21 +128,19 @@ export function JobList({ collection }: { collection: CollectionKey }) {
         </ul>
       )}
 
-      {data?.meta.sourceStatus === 'stale' && <Banner title="Dados desatualizados">Não foi possível atualizar esta fonte agora. Exibindo a última leitura completa ({formatInstant(data.meta.sourceFetchedAt)}). {data.meta.sourceError?.message}</Banner>}
-      {data && !data.meta.complete && data.meta.sourceStatus === 'ok' && <Banner tone="info" title="Leitura parcial">Outra fonte está indisponível; os contadores globais podem estar incompletos.</Banner>}
+      {data?.meta.sourceStatus === 'stale' && <Banner title="Dados desatualizados">Não foi possível atualizar agora. Exibindo a última leitura completa ({formatInstant(data.meta.sourceFetchedAt)}). {data.meta.sourceError?.message}</Banner>}
       {data?.meta.mode === 'demo' && <Banner tone="info" title="Modo demonstração">Dados fictícios; nada é gravado no Notion real.</Banner>}
 
       {query.isLoading && <Skeleton />}
-      {query.error && !data && (
-        <Banner tone="error" title="Não foi possível carregar" action={<button className={btnGhost} onClick={() => query.refetch()}><RefreshCw aria-hidden className="size-4" />Tentar de novo</button>}>
-          {(query.error as ApiClientError).message}
+      {query.error && (
+        <Banner tone="error" title="Não foi possível carregar a lista" action={<button className={btnGhost} onClick={() => query.refetch()}><RefreshCw aria-hidden className="size-4" />Tentar de novo</button>}>
+          {(query.error as ApiClientError).message} Isso <strong>não</strong> significa zero vagas.
         </Banner>
       )}
-      {data?.meta.sourceStatus === 'error' || data?.meta.sourceStatus === 'unconfigured' ? (
-        <Banner tone="error" title="Fonte indisponível">Esta coleção não pôde ser lida ({data.meta.sourceError?.message ?? 'não configurada'}). Isso <strong>não</strong> significa zero vagas.</Banner>
-      ) : data && data.items.length === 0 ? (
-        data.collectionTotal === 0 ? <Empty title="Nenhum registro nesta coleção" /> : <Empty title="Nenhum resultado para os filtros">Ajuste a busca ou <button className="underline" onClick={() => router.replace(pathname)}>limpe os filtros</button>.</Empty>
-      ) : null}
+      {data && data.items.length === 0 && (
+        data.inventoryTotal === 0 ? <Empty title="A base não retornou registros">Confira a conexão em Configurações.</Empty>
+          : <Empty title="Nenhum registro neste recorte">Ajuste a busca ou <button className="underline" onClick={() => router.replace(pathname)}>limpe os filtros</button>.</Empty>
+      )}
 
       <div className="space-y-3" aria-live="polite">{data?.items.map((j) => <JobCard key={j.pageId} job={j} backTo={here} />)}</div>
 
@@ -130,7 +152,7 @@ export function JobList({ collection }: { collection: CollectionKey }) {
         </nav>
       )}
 
-      <FilterSheet key={String(sheet) + qs} open={sheet} onClose={() => setSheet(false)} filters={filters} facets={data?.facets ?? { contract: [], mode: [], level: [], tech: [], priority: [] }} future={!tracksApplication(collection)} onApply={(f) => { setSheet(false); push({ ...f, q }); }} />
+      <FilterSheet key={String(sheet) + qs} open={sheet} onClose={() => setSheet(false)} filters={filters} facets={data?.facets ?? EMPTY_FACETS} onApply={(f) => { setSheet(false); push({ ...f, q }); }} />
     </section>
   );
 }

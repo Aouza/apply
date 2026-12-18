@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Pencil, Send, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
-import { COLLECTION_LABEL, COLLECTION_ROUTE, tracksApplication, type EditKey, type JobRecord } from '@/lib/domain/types';
+import type { EditKey, JobRecord } from '@/lib/domain/types';
+import { pendencySummary } from '@/lib/domain/actions';
+import { pendingGroup, PENDING_GROUP_LABEL } from '@/lib/domain/selectors';
 import { formatCivil, formatInstant } from '@/lib/domain/text';
 import type { BlockDTO } from '@/lib/server/blocks';
 import { fetchJson, ApiClientError } from '@/components/api';
 import { Banner, Loading } from '@/components/feedback/feedback';
-import { AnalysisBadge, AvailabilityBadge, Badge, StageBadge } from '@/components/status/badges';
+import { AvailabilityBadge, Badge, StageBadge } from '@/components/status/badges';
 import { btnGhost, btnPrimary } from '@/components/ui';
 import { Ext } from './JobCard';
 import { EditDialog } from './EditDialog';
@@ -65,8 +67,8 @@ export function JobDetail({ id }: { id: string }) {
     return <div className="space-y-3"><Banner tone="error" title={e?.status === 404 ? 'Registro não encontrado' : 'Não foi possível carregar'}>{e?.message}</Banner><Link className={btnGhost} href="/">Voltar ao início</Link></div>;
   }
   const { record: r, body, options, capabilities } = q.data;
-  const safeFrom = from && from.startsWith('/') && !from.startsWith('//') ? from : COLLECTION_ROUTE[r.collection];
-  const future = !tracksApplication(r.collection); // tabela de mapeamento: sem etapa/envio
+  const safeFrom = from && from.startsWith('/') && !from.startsWith('//') ? from : '/vagas';
+  const group = pendingGroup(r);
   const onSaved = async (rec: JobRecord, msg: string) => {
     qc.setQueryData<DetailResp>(['job', id], (old) => (old ? { ...old, record: rec } : old));
     await qc.invalidateQueries({ queryKey: ['jobs'] });
@@ -79,7 +81,7 @@ export function JobDetail({ id }: { id: string }) {
       <button type="button" className={btnGhost} onClick={() => router.push(safeFrom)}><ArrowLeft aria-hidden className="size-4" />Voltar à lista</button>
 
       <header>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">{COLLECTION_LABEL[r.collection]}{r.externalIdentifier ? ` · ${r.externalIdentifier}` : ''}</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">{r.areas.length ? r.areas.join(' + ') : 'Área a confirmar'}{r.seniority ? ` · ${r.seniority}` : ''}{r.externalIdentifier ? ` · ${r.externalIdentifier}` : ''}</p>
         <h1 id="job-title" className="text-xl font-bold break-words">{r.title}</h1>
         <p className="break-words">{r.company ?? nd}</p>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -90,56 +92,65 @@ export function JobDetail({ id }: { id: string }) {
 
       <div role="status" aria-live="polite">{toast && <Banner tone="info">{toast}</Banner>}</div>
       {r.doNotResubmit === true && <Banner tone="error" title="Não reenviar"><span className="inline-flex items-center gap-1"><ShieldAlert aria-hidden className="size-4" />Este registro está protegido contra novo envio. Abrir o link é permitido; registrar outra inscrição exige revisar a proteção.</span></Banner>}
-      {r.warnings.length > 0 && <Banner title="Dados divergentes ou incompletos"><ul className="list-disc pl-4">{r.warnings.map((w) => <li key={w}>{w}</li>)}</ul></Banner>}
+      {r.warnings.length > 0 && <Banner title="Dados a conferir"><ul className="list-disc pl-4">{r.warnings.map((w) => <li key={w}>{w}</li>)}</ul></Banner>}
       {r.duplicates.length > 0 && (
         <Banner tone="info" title="Possível duplicata (nada foi alterado ou unido)">
           <ul className="space-y-1">{r.duplicates.map((d) => (
-            <li key={d.pageId}>{d.strength === 'strong' ? 'Forte' : 'Revisar'} — {d.reason}: <Link className="underline" href={`/jobs/${d.pageId}`}>{d.title}</Link> ({COLLECTION_LABEL[d.collection]}) · <a className="underline" href={d.notionUrl} target="_blank" rel="noopener noreferrer">Notion<span className="sr-only"> (nova guia)</span></a></li>
+            <li key={d.pageId}>{d.strength === 'strong' ? 'Forte' : 'Revisar'} — {d.reason}: <Link className="underline" href={`/jobs/${d.pageId}`}>{d.title}</Link> · <a className="underline" href={d.notionUrl} target="_blank" rel="noopener noreferrer">Notion<span className="sr-only"> (nova guia)</span></a></li>
           ))}</ul>
         </Banner>
       )}
 
       <Section title="Situação">
         <div className="grid gap-3 sm:grid-cols-3">
-          <div><p className="mb-1 text-xs font-medium text-muted">Disponibilidade da vaga</p><AvailabilityBadge value={r.availability} origin={r.availabilityOrigin} />{r.availabilityOrigin && <p className="mt-1 text-xs text-muted">Origem: {r.availabilityOrigin}</p>}</div>
-          <div><p className="mb-1 text-xs font-medium text-muted">Etapa da candidatura</p>{future ? nd : <StageBadge value={r.applicationStage} origin={r.applicationStageOrigin} />}{r.applicationStageOrigin && <p className="mt-1 text-xs text-muted">Origem: {r.applicationStageOrigin}</p>}</div>
-          <div><p className="mb-1 text-xs font-medium text-muted">Andamento da análise</p><AnalysisBadge value={r.analysisStage} /></div>
+          <div><p className="mb-1 text-xs font-medium text-muted">Disponibilidade da vaga</p><AvailabilityBadge value={r.availability} /></div>
+          <div><p className="mb-1 text-xs font-medium text-muted">Etapa da candidatura</p><StageBadge value={r.applicationStage} /></div>
+          <div><p className="mb-1 text-xs font-medium text-muted">Fila de trabalho</p>{r.queue ? <Badge tone="bg-white text-slate-800 border-slate-400">{r.queue}</Badge> : nd}</div>
         </div>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {r.opportunityType && <Badge tone="bg-teal-50 text-teal-900 border-teal-300">{r.opportunityType}</Badge>}
-          {r.discarded && <Badge tone="bg-slate-100 text-slate-700 border-slate-300">Descartada (decisão de acompanhamento)</Badge>}
-          {r.followReason && <Badge tone="bg-indigo-50 text-indigo-900 border-indigo-300">Acompanhar: {r.followReason}</Badge>}
-          {r.researchSituation && <Badge tone="bg-white text-slate-800 border-slate-400">Pesquisa: {r.researchSituation}</Badge>}
-          {r.priority && <Badge tone="bg-white text-slate-800 border-slate-400">Prioridade {r.priority}</Badge>}
-        </div>
-      </Section>
-
-      <Section title="Perfil da vaga">
-        <dl className="grid grid-cols-2 gap-x-4">
-          <Row label="Stack">{r.technologies.length ? r.technologies.join(', ') : nd}</Row>
-          <Row label="Nível">{r.seniority ?? nd}</Row>
-          <Row label="Perfil">{r.profile ?? (r.inferredProfile ? <>{r.inferredProfile} <em className="text-xs text-muted">(inferido pelo título; não gravado)</em></> : nd)}</Row>
-          <Row label="Modalidade">{r.workMode ?? nd}</Row>
-          <Row label="Contrato">{r.contract ?? nd}</Row>
+        {group && <p className="mt-2 text-sm">Grupo em Pendências: <strong>{PENDING_GROUP_LABEL[group]}</strong></p>}
+        {r.applicationStage === 'to_confirm' && <p className="mt-2 text-sm text-muted">Histórico incerto: não é prova de envio nem de não-envio. Confira a evidência antes de qualquer ação.</p>}
+        {r.applicationStage === 'send_to_confirm' && <p className="mt-2 text-sm text-muted">Há indício de envio sem confirmação. Não reenvie antes de conferir.</p>}
+        {r.applicationStage === 'sent' && r.availability === 'closed' && <p className="mt-2 text-sm text-muted">Enviada antes de o anúncio encerrar; o envio continua registrado.</p>}
+        <dl className="mt-3 grid grid-cols-3 gap-x-4">
+          <Row label="Atuação web">{r.webRole ?? nd}</Row>
+          <Row label="Atuação mobile">{r.mobileRole ?? nd}</Row>
+          <Row label="React web na vaga">{r.reactWeb ?? nd}</Row>
         </dl>
       </Section>
 
-      {r.extras.length > 0 && (
-        <Section title="Requisitos desta tabela">
-          <dl>{r.extras.map((x) => <Row key={x.label} label={x.label}><span className="whitespace-pre-line">{x.value}</span></Row>)}</dl>
+      {(r.pendencyReasons.length > 0 || r.dependsOn || r.pendencyDetail || r.pendencyUrl) && (
+        <Section title="Pendência">
+          <div className="mb-1 flex flex-wrap gap-1.5">{r.pendencyReasons.length ? r.pendencyReasons.map((x) => <Badge key={x} tone="bg-orange-50 text-orange-900 border-orange-300">{x}</Badge>) : <Badge tone="bg-white text-slate-700 border-dashed border-slate-400">{pendencySummary(r) ?? 'Motivo a detalhar'}</Badge>}</div>
+          <dl>
+            <Row label="Depende de">{r.dependsOn ?? nd}</Row>
+            <Row label="O que falta">{r.pendencyDetail ? <span className="whitespace-pre-line">{r.pendencyDetail}</span> : nd}</Row>
+            <Row label="Link da pendência">{r.pendencyUrl ? <a className="break-all text-accent underline" href={r.pendencyUrl} target="_blank" rel="noopener noreferrer">{r.pendencyUrl}<span className="sr-only"> (nova guia; apenas abre, não registra envio)</span></a> : nd}</Row>
+          </dl>
         </Section>
       )}
+
+      <Section title="Perfil da vaga">
+        <dl className="grid grid-cols-2 gap-x-4">
+          <Row label="Área">{r.areas.length ? r.areas.join(', ') : nd}</Row>
+          <Row label="Senioridade">{r.seniority ?? nd}</Row>
+          <Row label="Stack">{r.technologies.length ? r.technologies.join(', ') : nd}</Row>
+          <Row label="Modalidade">{r.workMode ?? nd}</Row>
+          <Row label="Contrato">{r.contract ?? nd}</Row>
+          <Row label="Backend obrigatório">{r.backendRequired === null ? nd : r.backendRequired ? 'Sim' : 'Não'}</Row>
+        </dl>
+        {r.restrictions && <p className="mt-1 text-sm"><span className="font-medium">Restrições e lacunas: </span><span className="whitespace-pre-line">{r.restrictions}</span></p>}
+      </Section>
 
       <Section title="Próxima ação e observações">
         <dl>
           <Row label="Próxima ação">{r.nextAction ? <span className="whitespace-pre-line">{r.nextAction}</span> : nd}</Row>
-          {(r.collection !== 'frontend') && <Row label="Observações e próxima ação">{r.notes ? <span className="whitespace-pre-line">{r.notes}</span> : nd}</Row>}
+          <Row label="Observações e próxima ação">{r.notes ? <span className="whitespace-pre-line">{r.notes}</span> : nd}</Row>
         </dl>
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" className={btnPrimary} onClick={() => { setToast(null); setEdit(true); }}><Pencil aria-hidden className="size-4" />Editar acompanhamento</button>
-          {!future && <button type="button" className={btnGhost} onClick={() => { setToast(null); setReg(true); }} disabled={!capabilities.registerApplication.ok}><Send aria-hidden className="size-4" />Registrar envio</button>}
+          <button type="button" className={btnGhost} onClick={() => { setToast(null); setReg(true); }} disabled={!capabilities.registerApplication.ok}><Send aria-hidden className="size-4" />Registrar envio</button>
         </div>
-        {!future && !capabilities.registerApplication.ok && <p className="mt-1 text-xs text-muted">Registrar envio indisponível: {capabilities.registerApplication.reason}</p>}
+        {!capabilities.registerApplication.ok && <p className="mt-1 text-xs text-muted">Registrar envio indisponível: {capabilities.registerApplication.reason}</p>}
       </Section>
 
       <Section title="Conteúdo da página (somente leitura)">
@@ -160,14 +171,22 @@ export function JobDetail({ id }: { id: string }) {
       <Section title="Datas (significados distintos)">
         <dl className="grid grid-cols-2 gap-x-4">
           <Row label="Data de envio">{r.appliedOn ? <time dateTime={r.appliedOn}>{formatCivil(r.appliedOn)}</time> : nd}</Row>
+          <Row label="Organizado em">{r.organizedAt ? formatCivil(r.organizedAt) : nd}</Row>
           <Row label="Disponibilidade verificada em">{r.availabilityVerifiedAt ? formatCivil(r.availabilityVerifiedAt) : nd}</Row>
           <Row label="Última checagem">{r.lastChecked ? formatCivil(r.lastChecked) : nd}</Row>
           <Row label="Atualização do registro (operacional)">{r.operationalUpdatedAt ? formatCivil(r.operationalUpdatedAt) : nd}</Row>
           <Row label="Página editada no Notion">{formatInstant(r.notionLastEditedAt)}</Row>
           <Row label="Lido em">{formatInstant(r.fetchedAt)}</Row>
         </dl>
+        {r.organizedReason && <p className="mt-1 text-sm"><span className="font-medium">Motivo da organização: </span><span className="whitespace-pre-line">{r.organizedReason}</span></p>}
         {r.applicationConfirmation && <p className="mt-1 text-sm"><span className="font-medium">Confirmação da candidatura: </span><span className="whitespace-pre-line">{r.applicationConfirmation}</span></p>}
       </Section>
+
+      <details className="rounded-xl border border-dashed border-line bg-card p-4 text-sm">
+        <summary className="min-h-11 cursor-pointer py-2 font-semibold">Campos antigos (somente histórico)</summary>
+        <p className="text-xs text-muted">Mantidos no Notion para consulta. Não prevalecem sobre a classificação atual e não geram divergência.</p>
+        <dl className="mt-1 grid grid-cols-2 gap-x-4">{Object.entries(r.legacy).map(([k, v]) => <Row key={k} label={k}>{v ?? nd}</Row>)}</dl>
+      </details>
 
       <EditDialog open={edit} onClose={() => setEdit(false)} record={r} options={options} onSaved={(rec, msg) => { setEdit(false); void onSaved(rec, msg); }} />
       <RegisterDialog open={reg} onClose={() => setReg(false)} record={r} onSaved={(rec) => { setReg(false); void onSaved(rec, 'Envio registrado no Notion.'); }} />

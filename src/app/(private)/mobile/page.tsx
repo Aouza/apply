@@ -1,7 +1,5 @@
-import { Suspense } from 'react';
-import { JobList } from '@/components/jobs/JobList';
-import { Loading } from '@/components/feedback/feedback';
+import { redirectLegacy } from '@/lib/server/legacy-redirect';
 
-export default function Page() {
-  return <Suspense fallback={<Loading />}><JobList collection="mobile" /></Suspense>;
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return redirectLegacy('/vagas', 'mobile', await searchParams);
 }

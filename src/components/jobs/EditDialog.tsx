@@ -3,30 +3,29 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import type { EditKey, JobRecord } from '@/lib/domain/types';
+import { APPLICATION_STAGE_LABEL, AVAILABILITY_LABEL, type EditKey, type JobRecord } from '@/lib/domain/types';
 import { fetchJson, ApiClientError } from '@/components/api';
 import { Banner } from '@/components/feedback/feedback';
 import { btnGhost, btnPrimary, input, Modal } from '@/components/ui';
 
 const schema = z.object({
   nextAction: z.string().max(8000), notes: z.string().max(8000), availability: z.string(), applicationStage: z.string(),
-  analysisStage: z.string(), priority: z.string(), legacyStatus: z.string(), doNotResubmit: z.boolean(),
+  queue: z.string(), dependsOn: z.string(), pendencyDetail: z.string().max(8000), doNotResubmit: z.boolean(),
 });
 type Form = z.infer<typeof schema>;
 
 const LABEL: Record<EditKey, string> = {
   nextAction: 'Próxima ação', notes: 'Observações e próxima ação', availability: 'Disponibilidade da vaga',
-  applicationStage: 'Etapa da candidatura', analysisStage: 'Andamento da análise', priority: 'Prioridade',
-  legacyStatus: 'Status (legado)', doNotResubmit: 'Não reenviar',
+  applicationStage: 'Etapa da candidatura', queue: 'Fila de trabalho', dependsOn: 'Depende de',
+  pendencyDetail: 'Detalhe da pendência', doNotResubmit: 'Não reenviar',
 };
 const NOT_CONFIGURED = 'Campo ainda não configurado no Notion';
 
 function initial(r: JobRecord): Form {
   return {
-    nextAction: r.nextAction ?? '', notes: r.notes ?? '',
-    availability: r.rawStatuses['Disponibilidade'] ?? '', applicationStage: r.rawStatuses['Etapa da candidatura'] ?? '',
-    analysisStage: r.rawStatuses['Andamento da análise'] ?? '', priority: r.priority ?? '',
-    legacyStatus: r.rawStatuses['Status'] ?? '', doNotResubmit: r.doNotResubmit === true,
+    nextAction: r.nextAction ?? '', notes: r.notes ?? '', availability: r.availability === 'unknown' ? '' : AVAILABILITY_LABEL[r.availability],
+    applicationStage: r.applicationStage === 'unknown' ? '' : APPLICATION_STAGE_LABEL[r.applicationStage],
+    queue: r.queue ?? '', dependsOn: r.dependsOn ?? '', pendencyDetail: r.pendencyDetail ?? '', doNotResubmit: r.doNotResubmit === true,
   };
 }
 
@@ -43,11 +42,7 @@ function Inner({ onClose, record, options, onSaved }: { onClose: () => void; rec
   const [baseline, setBaseline] = useState(record);
   const [err, setErr] = useState<{ message: string; code?: string; current?: JobRecord } | null>(null);
 
-  const keys: EditKey[] = record.collection === 'frontend'
-    ? ['nextAction', 'availability', 'applicationStage', 'analysisStage', 'priority', 'legacyStatus', 'doNotResubmit']
-    : record.collection === 'fullstack'
-      ? ['notes', 'availability', 'applicationStage', 'analysisStage', 'priority', 'legacyStatus', 'doNotResubmit']
-      : ['notes', 'availability', 'analysisStage', 'priority'];
+  const keys: EditKey[] = ['pendencyDetail', 'dependsOn', 'queue', 'availability', 'applicationStage', 'nextAction', 'notes', 'doNotResubmit'];
   const editable = (k: EditKey) => baseline.editableFields.includes(k);
 
   const submit = handleSubmit(async (v) => {
@@ -88,8 +83,8 @@ function Inner({ onClose, record, options, onSaved }: { onClose: () => void; rec
             ) : (
               <>
                 <label htmlFor={id} className="mb-1 block text-sm font-medium">{LABEL[k]}</label>
-                {k === 'nextAction' || k === 'notes' ? <textarea id={id} rows={5} disabled={dis} className={`${input} py-2`} {...register(k)} />
-                  : <select id={id} disabled={dis} className={input} {...register(k)}><option value="">(sem valor)</option>{(options[k] ?? []).map((o) => <option key={o} value={o}>{o}</option>)}{base[k] && !(options[k] ?? []).includes(base[k] as string) && <option value={base[k] as string}>{base[k] as string}</option>}</select>}
+                {k === 'nextAction' || k === 'notes' || k === 'pendencyDetail' ? <textarea id={id} rows={5} disabled={dis} className={`${input} py-2`} {...register(k)} />
+                  : <select id={id} disabled={dis} className={input} {...register(k)}><option value="">(sem valor)</option>{(options[k] ?? []).filter((o) => !(k === 'applicationStage' && o.toLowerCase() === 'enviada' && base[k] !== o)).map((o) => <option key={o} value={o}>{o}</option>)}{base[k] && !(options[k] ?? []).includes(base[k] as string) && <option value={base[k] as string}>{base[k] as string}</option>}</select>}
               </>
             )}
             {!ok && <p className="mt-0.5 text-xs text-muted">{baseline.editBlocked[k] ?? NOT_CONFIGURED}</p>}
@@ -97,7 +92,7 @@ function Inner({ onClose, record, options, onSaved }: { onClose: () => void; rec
           </div>
         );
       })}
-      <p className="text-xs text-muted">Só os campos alterados são enviados; o corpo da página não é modificado. Edições feitas ao mesmo tempo por agentes são detectadas de forma otimista (não atômica).</p>
+      <p className="text-xs text-muted">Para marcar uma vaga como <strong>Enviada</strong> use “Registrar envio” (exige evidência). Só os campos alterados são enviados; o corpo da página não é modificado. Edições feitas ao mesmo tempo por agentes são detectadas de forma otimista (não atômica).</p>
       <div className="flex gap-2">
         <button type="button" className={`${btnGhost} flex-1`} onClick={onClose}>Cancelar</button>
         <button type="submit" className={`${btnPrimary} flex-1`} disabled={isSubmitting}>{isSubmitting ? 'Salvando…' : 'Salvar no Notion'}</button>
