@@ -1,6 +1,6 @@
-# Arquivamento manual de candidaturas (proposta de campos no Notion)
+# Arquivamento manual de candidaturas (campos no Notion)
 
-## Campos mínimos propostos (ainda NÃO criados)
+## Campos mínimos (já criados pelo Codex na base central)
 
 | Propriedade | Tipo | Uso |
 |---|---|---|
@@ -10,10 +10,9 @@
 Nada mais é necessário: o prazo de 14 dias é **calculado na leitura** a partir de `Data de envio` e da etapa `Enviada`.
 Não há gravação diária, rotina agendada nem arquivamento automático.
 
-## Como criar
+## Situação dos campos
 
-O app **nunca** cria nem altera propriedades da base de produção (`pnpm schema:apply` recusa a base central).
-Crie os dois campos no Notion (você ou o Codex, com confirmação explícita) e rode `pnpm schema:check`; `pnpm schema:plan` lista os dois como `add_property` enquanto não existirem. Não é necessário backfill: ausência/`false` = não arquivada.
+O Codex criou os dois campos na base central. Não é preciso migração nem backfill: ausência/`false` = não arquivada. O app continua sem criar ou alterar propriedades na produção (`pnpm schema:apply` recusa a base central). Para conferir no seu ambiente: `pnpm schema:check` (deve listar `Arquivada` e `Arquivada em` como encontrados e `pnpm schema:plan` não deve mais propor `add_property` para eles). Depois use "Atualizar" no app para renovar o snapshot.
 
 ## Regras
 
