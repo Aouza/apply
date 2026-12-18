@@ -117,7 +117,7 @@ describe('escrita', () => {
   });
   it('Enviada não é gravável pelo PATCH genérico', async () => {
     const r = await find('Desenvolvedor Front-end React Pleno');
-    await expect(patchJob(r.pageId, r.notionLastEditedAt, { applicationStage: 'Enviada' })).rejects.toMatchObject({ status: 400 });
+    await expect(patchJob(r.pageId, r.notionLastEditedAt, { applicationStage: 'Enviada' })).rejects.toMatchObject({ status: 422, code: 'INVALID_TRANSITION' });
   });
   it('timeout com escrita aplicada => reconciliado; sem efeito => nunca "salvo"; 429 informa Retry-After', async () => {
     const r = await find('Desenvolvedor Front-end React Pleno');
@@ -146,7 +146,7 @@ describe('registrar envio (coerente, com evidência)', () => {
     const r = before.find((x) => x.title === 'Desenvolvedor Front-end React Pleno')!;
     expect(canBePending(r)).toBe(true);
     const out = await registerApplication(r.pageId, { ...base, expectedLastEditedTime: r.notionLastEditedAt });
-    expect(out.record).toMatchObject({ applicationStage: 'sent', appliedOn: '2026-12-17', doNotResubmit: true, queue: 'Acompanhar candidatura', availability: 'open', availabilityVerifiedAt: '2026-12-17' });
+    expect(out.record).toMatchObject({ applicationStage: 'sent', appliedOn: '2026-12-17', doNotResubmit: true, queue: 'Acompanhar candidatura', availability: r.availability, availabilityVerifiedAt: r.availabilityVerifiedAt });
     expect(out.record.applicationConfirmation).toBe(base.confirmationNote);
     const after = await getSnapshot({ force: true });
     expect(after.records).toHaveLength(before.length);
@@ -232,7 +232,12 @@ describe('contadores × listas com mais de 100 registros (mesmo snapshot)', () =
     for (const g of c.pending.groups) expect(g.count).toBe(applyView(snap.records, 'pendencias', parseFilters({ grupo: g.id })).length);
     expect(c.pending.groups.reduce((s, g) => s + g.count, 0)).toBe(c.pending.total); // partição
     expect(c.pending.needsAlison).toBe(applyView(snap.records, 'pendencias', parseFilters({ depende: 'Alison' })).length);
-    expect(c.shortcuts.sent).toBe(applyView(snap.records, 'enviadas', parseFilters({})).length);
+    const sentCount = (grupo: string) => applyView(snap.records, 'enviadas', parseFilters({ grupo })).length;
+    expect(c.shortcuts.sent.recent).toBe(sentCount('recentes'));
+    expect(c.shortcuts.sent.noResponse).toBe(sentCount('sem-retorno'));
+    expect(c.shortcuts.sent.archived).toBe(sentCount('arquivadas'));
+    expect(c.shortcuts.sent.all).toBe(sentCount('todas'));
+    expect(c.shortcuts.sent.all).toBe(applyView(snap.records, 'enviadas', parseFilters({})).length);
     expect(c.shortcuts.closed).toBe(applyView(snap.records, 'encerradas', parseFilters({})).length);
     expect(PROFILE_RECORTES).toHaveLength(c.profiles.length);
   });

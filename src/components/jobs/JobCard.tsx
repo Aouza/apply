@@ -5,6 +5,7 @@ import { pendencySummary, primaryAction } from '@/lib/domain/actions';
 import { formatCivil } from '@/lib/domain/text';
 import { AvailabilityBadge, Badge, StageBadge, WarningBadge } from '@/components/status/badges';
 import { btnGhost, btnPrimary } from '@/components/ui';
+import { FollowUp } from './FollowUp';
 
 export function Ext({ href, children, className = btnGhost, label }: { href: string; children: React.ReactNode; className?: string; label?: string }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className={className}>{children}</a>;
@@ -40,6 +41,8 @@ export function JobCard({ job, backTo }: { job: JobRecord; backTo?: string }) {
         {job.duplicates.length > 0 && <Badge icon={Copy} tone="bg-fuchsia-50 text-fuchsia-900 border-fuchsia-300">Possível duplicata</Badge>}
         {job.warnings.length > 0 && <WarningBadge>Dados a conferir</WarningBadge>}
       </div>
+
+      <FollowUp job={job} compact />
 
       {(job.pendencyReasons.length > 0 || reasons || job.dependsOn) && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Pendência">

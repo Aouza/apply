@@ -11,7 +11,7 @@ export type FieldKey =
   | 'pendencyReasons' | 'dependsOn' | 'pendencyDetail' | 'pendencyUrl' | 'webRole' | 'mobileRole' | 'reactWeb'
   // candidatura e verificação
   | 'applicationConfirmation' | 'appliedOn' | 'doNotResubmit' | 'verifiedAt' | 'evidenceUrl' | 'lastChecked'
-  | 'nextAction' | 'notes' | 'restrictions' | 'backendRequired' | 'alsoWeb' | 'operationalUpdatedAt'
+  | 'archived' | 'archivedAt' | 'nextAction' | 'notes' | 'restrictions' | 'backendRequired' | 'alsoWeb' | 'operationalUpdatedAt'
   // legados (somente histórico; nunca prevalecem)
   | 'legacyStatus' | 'legacyLevel' | 'legacyProfile' | 'legacyAvailability' | 'researchSituation' | 'followReason';
 
@@ -50,6 +50,8 @@ export const FIELD_DEFS: Record<FieldKey, FieldDef> = {
   verifiedAt: d('Verificada em', ['date']),
   evidenceUrl: d('Evidência de disponibilidade', ['url']),
   lastChecked: d('Última checagem', ['date']),
+  archived: d('Arquivada', ['checkbox']),
+  archivedAt: d('Arquivada em', ['date']),
   nextAction: d('Próxima ação', ['rich_text']),
   notes: d('Observações e próxima ação', ['rich_text']),
   restrictions: d('Restrições e lacunas', ['rich_text']),
@@ -69,12 +71,12 @@ export const EXPECTED_FIELDS: FieldKey[] = [
   'title', 'company', 'identifier', 'applicationUrl', 'source', 'stack', 'workMode', 'contract',
   'areas', 'seniority', 'availability', 'applicationStage', 'queue',
   'pendencyReasons', 'dependsOn', 'pendencyDetail', 'pendencyUrl', 'webRole', 'mobileRole', 'reactWeb',
-  'applicationConfirmation', 'appliedOn', 'doNotResubmit', 'verifiedAt', 'lastChecked', 'nextAction', 'notes',
+  'applicationConfirmation', 'appliedOn', 'doNotResubmit', 'archived', 'archivedAt', 'verifiedAt', 'lastChecked', 'nextAction', 'notes',
 ];
 
 /** Campos de que a classificação de perfis depende (sem eles os cartões mostram "—", nunca zero). */
-export const CLASSIFICATION_FIELDS: Partial<Record<FieldKey, 'areas' | 'seniority' | 'webRole' | 'mobileRole' | 'reactWeb'>> = {
-  areas: 'areas', seniority: 'seniority', webRole: 'webRole', mobileRole: 'mobileRole', reactWeb: 'reactWeb',
+export const CLASSIFICATION_FIELDS: Partial<Record<FieldKey, 'areas' | 'seniority' | 'webRole' | 'mobileRole' | 'reactWeb' | 'stack'>> = {
+  areas: 'areas', seniority: 'seniority', webRole: 'webRole', mobileRole: 'mobileRole', reactWeb: 'reactWeb', stack: 'stack',
 };
 
 export interface ResolvedField { key: FieldKey; name: string; id: string; type: string; options: string[] }
@@ -99,6 +101,6 @@ export function missingFields(map: FieldMap): FieldKey[] {
 }
 
 /** Campos de classificação ausentes do esquema, na forma usada pelos recortes. */
-export function missingClassification(map: FieldMap): ('areas' | 'seniority' | 'webRole' | 'mobileRole' | 'reactWeb')[] {
+export function missingClassification(map: FieldMap): ('areas' | 'seniority' | 'webRole' | 'mobileRole' | 'reactWeb' | 'stack')[] {
   return (Object.keys(CLASSIFICATION_FIELDS) as FieldKey[]).filter((k) => !map[k]).map((k) => CLASSIFICATION_FIELDS[k]!);
 }

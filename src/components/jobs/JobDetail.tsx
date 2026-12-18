@@ -16,10 +16,11 @@ import { btnGhost, btnPrimary } from '@/components/ui';
 import { Ext } from './JobCard';
 import { EditDialog } from './EditDialog';
 import { RegisterDialog } from './RegisterDialog';
+import { FollowUp } from './FollowUp';
 
 export interface DetailResp {
   record: JobRecord; body: BlockDTO[] | null; bodyPartial: boolean; bodyError: string | null;
-  options: Record<EditKey, string[]>; capabilities: { registerApplication: { ok: boolean; reason?: string } };
+  options: Partial<Record<EditKey, string[]>>; capabilities: { registerApplication: { ok: boolean; reason?: string } };
 }
 
 const nd = <span className="text-muted">Não informado</span>;
@@ -91,6 +92,7 @@ export function JobDetail({ id }: { id: string }) {
       </header>
 
       <div role="status" aria-live="polite">{toast && <Banner tone="info">{toast}</Banner>}</div>
+      <FollowUp job={r} />
       {r.doNotResubmit === true && <Banner tone="error" title="Não reenviar"><span className="inline-flex items-center gap-1"><ShieldAlert aria-hidden className="size-4" />Este registro está protegido contra novo envio. Abrir o link é permitido; registrar outra inscrição exige revisar a proteção.</span></Banner>}
       {r.warnings.length > 0 && <Banner title="Dados a conferir"><ul className="list-disc pl-4">{r.warnings.map((w) => <li key={w}>{w}</li>)}</ul></Banner>}
       {r.duplicates.length > 0 && (

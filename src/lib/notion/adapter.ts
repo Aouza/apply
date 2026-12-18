@@ -10,7 +10,7 @@ export const NOT_CONFIGURED = 'Campo ainda não configurado no Notion';
 /** Chave de edição → campo lógico (único lugar). */
 export const EDIT_TARGET: Record<EditKey, FieldKey> = {
   nextAction: 'nextAction', notes: 'notes', availability: 'availability', applicationStage: 'applicationStage',
-  queue: 'queue', dependsOn: 'dependsOn', pendencyDetail: 'pendencyDetail', doNotResubmit: 'doNotResubmit',
+  queue: 'queue', dependsOn: 'dependsOn', pendencyDetail: 'pendencyDetail', pendencyReasons: 'pendencyReasons', doNotResubmit: 'doNotResubmit',
 };
 
 export function editSupport(map: FieldMap): { editable: EditKey[]; blocked: Partial<Record<EditKey, string>> } {
@@ -35,6 +35,8 @@ export function pageToJob(page: NotionPage, dataSourceId: string, map: FieldMap,
   const warnings = [...st.warnings];
   if (doNotResubmit === true && st.applicationStage === 'unknown') warnings.push('Marcada como "Não reenviar" sem etapa de candidatura informada.');
 
+  const archived = map.archived ? readCheckbox(getProp(page, map.archived)) : null;
+  if (archived === true && (st.applicationStage === 'contact' || st.applicationStage === 'interview')) warnings.push('Arquivada, mas há contato/entrevista registrado. Reative se houve retorno.');
   return {
     pageId: page.id,
     sourceDataSourceId: dataSourceId,
@@ -67,6 +69,8 @@ export function pageToJob(page: NotionPage, dataSourceId: string, map: FieldMap,
     alsoWeb: T('alsoWeb'),
     restrictions: T('restrictions'),
     doNotResubmit,
+    archived,
+    archivedAt: D('archivedAt'),
     nextAction: T('nextAction'),
     notes: T('notes'),
     appliedOn,

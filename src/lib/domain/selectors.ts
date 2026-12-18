@@ -1,3 +1,4 @@
+import { followUp } from './followup';
 import { fold } from './text';
 import { QUEUE, REASON, type JobRecord } from './types';
 
@@ -100,7 +101,7 @@ export const NIVEIS: { id: Nivel; label: string }[] = [
 ];
 
 /** Campos do esquema de que cada recorte depende (para não mostrar zero enganoso quando o campo não existe). */
-export type RequiredField = 'areas' | 'seniority' | 'webRole' | 'mobileRole' | 'reactWeb';
+export type RequiredField = 'areas' | 'seniority' | 'webRole' | 'mobileRole' | 'reactWeb' | 'stack';
 
 export interface Recorte {
   id: RecorteId;
@@ -115,7 +116,7 @@ export const RECORTES: Recorte[] = [
   { id: 'fullstack-react-pleno', label: 'Full Stack · React · Pleno', short: 'Full Stack React Pleno', broad: false, requires: ['areas', 'seniority', 'webRole', 'reactWeb'] },
   { id: 'somente-mobile', label: 'Somente Mobile', short: 'Somente Mobile', broad: false, requires: ['webRole', 'mobileRole'] },
   { id: 'web-mobile', label: 'Web e Mobile', short: 'Web e Mobile', broad: false, requires: ['webRole', 'mobileRole'] },
-  { id: 'senior-frontend-mobile', label: 'Front-end / Mobile · Sênior', short: 'Front-end/Mobile Sênior', broad: false, requires: ['areas', 'seniority', 'webRole', 'mobileRole'] },
+  { id: 'senior-frontend-mobile', label: 'Front-end / Mobile · Sênior', short: 'Front-end/Mobile Sênior', broad: false, requires: ['areas', 'seniority', 'webRole', 'mobileRole', 'reactWeb', 'stack'] },
   // Recortes amplos históricos (equivalem às antigas abas; não são os cinco perfis).
   { id: 'frontend', label: 'Área Front-end (histórico amplo)', short: 'Front-end (amplo)', broad: true, requires: ['areas'] },
   { id: 'fullstack', label: 'Área Full Stack (histórico amplo)', short: 'Full Stack (amplo)', broad: true, requires: ['areas'] },
@@ -149,6 +150,13 @@ const web = (r: JobRecord, ...yes: string[]) => inSet(r.webRole, yes);
 const mobile = (r: JobRecord, ...yes: string[]) => inSet(r.mobileRole, yes);
 const reactOk = (r: JobRecord) => inSet(r.reactWeb, ['Exigido', 'Alternativa aceita']);
 
+/** React Native comprovado na stack: vazia => desconhecido; cita React Native => sim; senão => não. */
+function reactNative(r: JobRecord): Tri {
+  const items = r.technologies.filter((t) => !UNKNOWN_WORDS.has(fold(t)));
+  if (items.length === 0) return 'unknown';
+  return items.some((t) => /react[\s_-]*native/.test(fold(t))) ? 'yes' : 'no';
+}
+
 const PLENO = ['Pleno'];
 const PLENO_SENIOR = ['Pleno', 'Pleno/Sênior', 'Júnior/Pleno'];
 const SENIOR = ['Sênior', 'Especialista', 'Liderança'];
@@ -180,7 +188,7 @@ export function evalRecorte(r: JobRecord, id: RecorteId, nivel?: Nivel | null): 
     case 'web-mobile':
       return and(web(r, 'Exigida'), mobile(r, 'Exigida'), lvl);
     case 'senior-frontend-mobile':
-      return and(or(hasArea(r, 'Front-end'), hasArea(r, 'Mobile')), not(hasArea(r, 'Full Stack')), lvl, or(web(r, 'Exigida'), mobile(r, 'Exigida')));
+      return and(or(hasArea(r, 'Front-end'), hasArea(r, 'Mobile')), not(hasArea(r, 'Full Stack')), lvl, or(and(web(r, 'Exigida'), reactOk(r)), and(mobile(r, 'Exigida'), reactNative(r))));
     case 'frontend': return hasArea(r, 'Front-end') === 'yes' ? 'yes' : 'no';
     case 'fullstack': return hasArea(r, 'Full Stack') === 'yes' ? 'yes' : 'no';
     case 'mobile': return hasArea(r, 'Mobile') === 'yes' ? 'yes' : 'no';
@@ -193,7 +201,7 @@ export const incompleteForRecorte = (r: JobRecord, id: RecorteId, nivel?: Nivel 
 
 // ---------- grupos de /vagas ----------
 
-export type Grupo = 'nao-enviadas' | 'bloqueadas' | 'enviadas' | 'encerradas' | 'todas' | 'confirmar-envio' | 'revisar-historico' | 'classificar' | 'descartadas';
+export type Grupo = 'arquivadas' | 'nao-enviadas' | 'bloqueadas' | 'enviadas' | 'encerradas' | 'todas' | 'confirmar-envio' | 'revisar-historico' | 'classificar' | 'descartadas';
 export const GRUPOS: { id: Grupo; label: string }[] = [
   { id: 'nao-enviadas', label: 'Ainda não enviadas' },
   { id: 'bloqueadas', label: 'Bloqueadas' },
@@ -203,6 +211,7 @@ export const GRUPOS: { id: Grupo; label: string }[] = [
   { id: 'revisar-historico', label: 'Histórico a revisar' },
   { id: 'classificar', label: 'Classificação a completar' },
   { id: 'descartadas', label: 'Descartadas' },
+  { id: 'arquivadas', label: 'Arquivadas (candidaturas)' },
   { id: 'todas', label: 'Todas (histórico completo)' },
 ];
 export const GRUPO_LABEL = Object.fromEntries(GRUPOS.map((g) => [g.id, g.label])) as Record<Grupo, string>;
@@ -218,6 +227,7 @@ export function inGrupo(r: JobRecord, g: Grupo, recorte?: RecorteId | null, nive
     case 'nao-enviadas': return notSentUnblocked(r);
     case 'bloqueadas': return blockedNotSent(r);
     case 'enviadas': return isSent(r);
+    case 'arquivadas': return r.archived === true;
     case 'encerradas': return isClosed(r);
     case 'confirmar-envio': return canBePending(r) && sendToVerify(r);
     case 'revisar-historico': return canBePending(r) && historyToReview(r);
@@ -234,6 +244,29 @@ export interface Selection {
   /** Grupo principal de pendência (/pendencias). 'bloqueadas' agrupa os grupos de impedimento. */
   pendente?: PendingGroup | 'bloqueadas' | 'todas' | null;
   depende?: string | null;
+  /** Recorte de /enviadas: recentes (<14 dias), sem retorno (>=14), arquivadas ou todas. */
+  envio?: Envio | null;
+  /** Data civil de referência (testes); padrão: hoje. */
+  today?: string;
+}
+
+export type Envio = 'recentes' | 'sem-retorno' | 'arquivadas' | 'todas';
+export const ENVIOS: { id: Envio; label: string }[] = [
+  { id: 'recentes', label: 'Enviadas recentes' },
+  { id: 'sem-retorno', label: 'Sem retorno' },
+  { id: 'arquivadas', label: 'Arquivadas' },
+  { id: 'todas', label: 'Todas as enviadas' },
+];
+export const isEnvio = (s: string | null | undefined): s is Envio => !!s && ENVIOS.some((e) => e.id === s);
+
+function inEnvio(r: JobRecord, envio: Envio, today?: string): boolean {
+  if (!isSent(r)) return false;
+  switch (envio) {
+    case 'recentes': return followUp(r, today).state === 'recent';
+    case 'sem-retorno': return followUp(r, today).state === 'no_response';
+    case 'arquivadas': return r.archived === true;
+    case 'todas': return true;
+  }
 }
 
 /** Seleção única usada por Home, listas e testes. Aplicada ANTES da paginação. */
@@ -247,6 +280,7 @@ export function selectJobs(records: JobRecord[], s: Selection): JobRecord[] {
       if (s.pendente === 'bloqueadas') { if (!blockedNotSent(r)) return false; }
       else if (s.pendente !== 'todas' && g !== s.pendente) return false;
     }
+    if (s.envio && !inEnvio(r, s.envio, s.today)) return false;
     if (s.depende && fold(r.dependsOn) !== fold(s.depende)) return false;
     return true;
   });

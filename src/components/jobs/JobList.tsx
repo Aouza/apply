@@ -6,7 +6,7 @@ import { Building2, Filter, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { JobRecord } from '@/lib/domain/types';
 import { parseFilters, serializeFilters, viewHeading, NONE, type Facets, type JobFilters, type View } from '@/lib/domain/filters';
-import { GRUPOS, NIVEIS, PENDING_GROUPS, RECORTE_BY_ID } from '@/lib/domain/selectors';
+import { ENVIOS, GRUPOS, NIVEIS, PENDING_GROUPS, RECORTE_BY_ID } from '@/lib/domain/selectors';
 import { fetchJson, ApiClientError } from '@/components/api';
 import { Banner, Empty, Skeleton } from '@/components/feedback/feedback';
 import { FilterSheet } from '@/components/filters/FilterSheet';
@@ -64,6 +64,7 @@ export function JobList({ view }: { view: View }) {
   const heading = viewHeading(view, filters);
   const groupOptions = view === 'pendencias'
     ? [{ id: '', label: 'Todas' }, ...PENDING_GROUPS.map((g) => ({ id: g.id as string, label: g.label })), { id: 'bloqueadas', label: 'Bloqueadas' }]
+    : view === 'enviadas' ? ENVIOS.map((e) => ({ id: e.id as string, label: e.label }))
     : view === 'vagas' ? [{ id: '', label: 'Todas' }, ...GRUPOS.filter((g) => g.id !== 'todas').map((g) => ({ id: g.id as string, label: g.label }))] : [];
   const showNivel = !!filters.recorte && !RECORTE_BY_ID[filters.recorte].broad;
 
@@ -93,7 +94,7 @@ export function JobList({ view }: { view: View }) {
       {groupOptions.length > 0 && (
         <div role="group" aria-label="Grupo" className="flex flex-wrap items-center gap-2">
           {groupOptions.map((c) => {
-            const on = (filters.grupo ?? '') === c.id;
+            const on = (filters.grupo ?? (view === 'enviadas' ? 'todas' : '')) === c.id;
             return <button key={c.id || 'all'} type="button" aria-pressed={on} onClick={() => push({ ...filters, grupo: c.id || null, page: 1 })} className={`${btnGhost} ${on ? 'border-accent bg-indigo-50' : ''}`}>{c.label}</button>;
           })}
         </div>

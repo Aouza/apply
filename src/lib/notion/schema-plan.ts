@@ -27,6 +27,9 @@ export const PLAN_SPECS: Spec[] = [
   { name: 'Data de envio', type: 'date' },
   { name: 'Não reenviar', type: 'checkbox' },
   { name: 'Verificada em', type: 'date' },
+  // Arquivamento manual (proposta; ver docs/ARQUIVAMENTO.md). Ainda não criados no Notion de produção.
+  { name: 'Arquivada', type: 'checkbox' },
+  { name: 'Arquivada em', type: 'date' },
 ];
 
 export type PlanAction =

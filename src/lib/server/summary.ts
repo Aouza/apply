@@ -1,3 +1,4 @@
+import { followUp } from '../domain/followup';
 import { fold } from '../domain/text';
 import {
   PENDING_GROUPS, PROFILE_RECORTES, canBePending, isCompanyWatch, selectJobs,
@@ -53,7 +54,13 @@ export function buildSummary(snap: Snapshot) {
       },
       profiles,
       shortcuts: {
-        sent: n(rs, { grupo: 'enviadas' }),
+        sent: {
+          recent: n(rs, { grupo: 'enviadas', envio: 'recentes' }),
+          noResponse: n(rs, { grupo: 'enviadas', envio: 'sem-retorno' }),
+          archived: rs.length > 0 && rs.every((r) => r.archived === null) ? null : n(rs, { grupo: 'enviadas', envio: 'arquivadas' }),
+          all: n(rs, { grupo: 'enviadas', envio: 'todas' }),
+          dateMissing: rs.filter((r) => followUp(r).state === 'date_missing').length,
+        },
         closed: n(rs, { grupo: 'encerradas' }),
         companyWatch: rs.filter(isCompanyWatch).length,
         discarded: n(rs, { grupo: 'descartadas' }),

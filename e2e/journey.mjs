@@ -91,6 +91,25 @@ try {
   for (const t of await page.locator('article').allTextContents()) assert.match(t, /Enviada/);
   assert.doesNotMatch(await page.textContent('main'), /Contato recebido|Entrevista|Não avançou/);
 
+  // 7b) Enviadas recentes na Home + Sem retorno/Arquivadas: arquivar e reativar (manual, reversível)
+  await page.goto(base + '/');
+  await page.getByRole('heading', { name: 'Enviadas recentes' }).waitFor();
+  const homeNum = async (name) => Number((await page.getByRole('link', { name: new RegExp(name) }).first().textContent()).match(/\d+/)[0]);
+  const noRespHome = await homeNum('Sem retorno');
+  await page.goto(base + '/enviadas?grupo=sem-retorno');
+  await page.waitForSelector('article');
+  assert.equal(await page.locator('article').count(), noRespHome);
+  assert.match(await page.textContent('main'), /Enviada há \d+ dias/);
+  await page.getByRole('button', { name: 'Arquivar' }).first().click();
+  await page.waitForFunction((n) => document.querySelectorAll('article').length === n - 1, noRespHome);
+  await page.goto(base + '/enviadas?grupo=arquivadas');
+  await page.waitForSelector('article');
+  assert.match(await page.textContent('main'), /Arquivada em/);
+  await page.getByRole('button', { name: 'Reativar' }).first().click();
+  await page.goto(base + '/enviadas?grupo=sem-retorno');
+  await page.waitForSelector('article');
+  assert.equal(await page.locator('article').count(), noRespHome);
+
   // 8) Detalhe: protegido por "Não reenviar", edição com valor atual
   await page.goto(base + '/vagas?q=Engenheiro&grupo=todas');
   await page.getByRole('link', { name: /Engenheiro Front-end/ }).first().click();

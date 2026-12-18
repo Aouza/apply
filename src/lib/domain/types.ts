@@ -80,7 +80,7 @@ export interface DuplicateRef {
 
 export type EditKey =
   | 'nextAction' | 'notes' | 'availability' | 'applicationStage' | 'queue'
-  | 'dependsOn' | 'pendencyDetail' | 'doNotResubmit';
+  | 'dependsOn' | 'pendencyDetail' | 'pendencyReasons' | 'doNotResubmit';
 
 export interface JobRecord {
   pageId: string;
@@ -117,6 +117,9 @@ export interface JobRecord {
   alsoWeb: string | null;
   restrictions: string | null;
   doNotResubmit: boolean | null;
+  /** Arquivamento manual (independente de etapa e disponibilidade). null = campo ausente no esquema. */
+  archived: boolean | null;
+  archivedAt: string | null;
   nextAction: string | null;
   notes: string | null;
   appliedOn: string | null;

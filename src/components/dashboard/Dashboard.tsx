@@ -12,7 +12,7 @@ import { formatInstant } from '@/lib/domain/text';
 import { viewHref } from '@/lib/domain/filters';
 import type { Summary } from '@/lib/server/summary';
 
-const FIELD_LABEL: Record<string, string> = { areas: 'Área', seniority: 'Senioridade', webRole: 'Atuação web', mobileRole: 'Atuação mobile', reactWeb: 'React web na vaga' };
+const FIELD_LABEL: Record<string, string> = { areas: 'Área', seniority: 'Senioridade', webRole: 'Atuação web', mobileRole: 'Atuação mobile', reactWeb: 'React web na vaga', stack: 'Stack' };
 const num = (n: number | null | undefined) => (n == null ? '—' : String(n));
 
 const tile = 'flex min-h-11 flex-col justify-center rounded-xl border border-line bg-card px-3 py-2 hover:bg-slate-50';
@@ -113,8 +113,18 @@ export function Dashboard() {
 
           <section aria-labelledby="atalhos" className="space-y-2">
             <h2 id="atalhos" className="sr-only">Atalhos</h2>
-            <ul className="grid grid-cols-3 gap-2">
-              <li><Link className={tile} href="/enviadas"><CheckCheck aria-hidden className="size-4" /><span className="text-xl font-bold tabular-nums">{c.shortcuts.sent}</span><span className="text-xs">Enviadas</span></Link></li>
+            <div className="rounded-xl border border-line bg-card p-3" aria-labelledby="enviadas-recentes">
+              <h3 id="enviadas-recentes" className="flex items-center gap-2 text-sm font-bold"><CheckCheck aria-hidden className="size-4" />Enviadas recentes</h3>
+              <Link className="mt-1 flex min-h-11 items-baseline gap-2" href="/enviadas?grupo=recentes"><span className="text-3xl font-bold tabular-nums">{c.shortcuts.sent.recent}</span><span className="text-xs text-muted">enviadas há menos de 14 dias</span></Link>
+              <ul className="mt-1 grid grid-cols-3 gap-2 text-xs">
+                <li><Link className={tile} href="/enviadas?grupo=sem-retorno"><span className="text-lg font-bold tabular-nums">{c.shortcuts.sent.noResponse}</span><span>Sem retorno</span></Link></li>
+                <li><Link className={tile} href="/enviadas?grupo=arquivadas"><span className="text-lg font-bold tabular-nums">{num(c.shortcuts.sent.archived)}</span><span>Arquivadas</span></Link></li>
+                <li><Link className={tile} href="/enviadas?grupo=todas"><span className="text-lg font-bold tabular-nums">{c.shortcuts.sent.all}</span><span>Todas as enviadas</span></Link></li>
+              </ul>
+              {c.shortcuts.sent.dateMissing > 0 && <p className="mt-1 text-xs text-muted">{c.shortcuts.sent.dateMissing} enviada(s) com data a confirmar (fora do prazo de 14 dias).</p>}
+              {c.shortcuts.sent.archived === null && <p className="mt-1 text-xs text-muted">Arquivamento ainda não configurado no Notion.</p>}
+            </div>
+            <ul className="grid grid-cols-2 gap-2">
               <li><Link className={tile} href="/encerradas"><Archive aria-hidden className="size-4" /><span className="text-xl font-bold tabular-nums">{c.shortcuts.closed}</span><span className="text-xs">Encerradas</span></Link></li>
               <li><Link className={tile} href="/empresas"><Building2 aria-hidden className="size-4" /><span className="text-xl font-bold tabular-nums">{c.shortcuts.companyWatch}</span><span className="text-xs">Empresas</span></Link></li>
             </ul>

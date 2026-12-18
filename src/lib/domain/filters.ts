@@ -1,7 +1,7 @@
 import type { JobRecord } from './types';
 import { fold } from './text';
 import {
-  GRUPO_LABEL, NIVEIS, PENDING_GROUP_LABEL, RECORTE_BY_ID, isGrupo, isPendingGroup, isRecorteId, selectJobs,
+  ENVIOS, GRUPO_LABEL, NIVEIS, isEnvio, PENDING_GROUP_LABEL, RECORTE_BY_ID, isGrupo, isPendingGroup, isRecorteId, selectJobs,
   type Grupo, type Nivel, type PendingGroup, type RecorteId, type Selection,
 } from './selectors';
 
@@ -73,7 +73,7 @@ export function selectionFor(view: View, f: JobFilters): Selection {
   switch (view) {
     case 'pendencias':
       return { ...base, pendente: isPendingGroup(f.grupo) ? (f.grupo as PendingGroup) : f.grupo === 'bloqueadas' ? 'bloqueadas' : 'todas' };
-    case 'enviadas': return { ...base, grupo: 'enviadas' };
+    case 'enviadas': return { ...base, grupo: 'enviadas', envio: isEnvio(f.grupo) ? f.grupo : 'todas' };
     case 'encerradas': return { ...base, grupo: 'encerradas' };
     case 'vagas': return { ...base, grupo: isGrupo(f.grupo) ? (f.grupo as Grupo) : null };
   }
@@ -150,6 +150,8 @@ export function viewHeading(view: View, f: JobFilters): string {
     if (isPendingGroup(f.grupo)) main = PENDING_GROUP_LABEL[f.grupo as PendingGroup];
     else if (f.grupo === 'bloqueadas') main = 'Bloqueadas antes do envio';
     else main = 'Pendências';
+  } else if (view === 'enviadas') {
+    main = ENVIOS.find((e) => e.id === (isEnvio(f.grupo) ? f.grupo : 'todas'))!.label;
   } else if (view === 'vagas' && isGrupo(f.grupo)) main = GRUPO_LABEL[f.grupo as Grupo];
   if (f.depende) main += ` · depende de ${f.depende}`;
   return parts.length ? `${parts.join(' · ')} · ${main}` : main;

@@ -1,10 +1,12 @@
 import 'server-only';
 import { QUEUE, type EditKey, type JobRecord } from '../domain/types';
+import { followUp } from '../domain/followup';
+import { resolveTransitions, TransitionError } from '../domain/transitions';
 import { detectDuplicates } from '../domain/dedup';
 import { isCivilDate, todayCivil, fold } from '../domain/text';
 import { EDIT_TARGET, pageToJob, editSupport, NOT_CONFIGURED } from '../notion/adapter';
 import { buildFieldMap, missingClassification, missingFields, type FieldMap } from '../notion/fields';
-import { getProp, readCheckbox, readText } from '../notion/props';
+import { getProp, readCheckbox, readMulti, readText } from '../notion/props';
 import { createDemoProvider, DEMO_DATA_SOURCE_ID } from '../notion/demo-provider';
 import { createRealProvider } from '../notion/real-provider';
 import { classifyError, type ClassifiedError } from '../notion/resilience';
@@ -223,11 +225,18 @@ function currentValue(page: NotionPage, map: FieldMap, key: EditKey): unknown {
   const f = map[EDIT_TARGET[key]];
   if (!f) return undefined;
   const p = getProp(page, f);
-  return key === 'doNotResubmit' ? readCheckbox(p) : readText(p);
+  if (key === 'doNotResubmit') return readCheckbox(p);
+  if (key === 'pendencyReasons') return readMulti(p);
+  return readText(p);
 }
+const sameSet = (a: unknown, b: unknown) => {
+  const f = (x: unknown) => (Array.isArray(x) ? x : []).map((v) => fold(String(v))).sort().join('|');
+  return f(a) === f(b);
+};
 function matches(page: NotionPage, map: FieldMap, changes: Partial<Record<EditKey, unknown>>): boolean {
   return Object.entries(changes).every(([k, v]) => {
     const cur = currentValue(page, map, k as EditKey);
+    if (Array.isArray(v)) return sameSet(cur, v);
     return typeof v === 'boolean' ? cur === v : norm(cur) === norm(v);
   });
 }
@@ -272,10 +281,21 @@ export async function patchJob(pageId: string, expectedLastEditedTime: string, c
     if (!matches(page, map, { [key]: v })) touched[key] = v; // só campos realmente alterados
   }
   if (Object.keys(touched).length === 0) return { record: toRecord(page, dsId, map, store().snapshot), reconciled: false, unchanged: true };
+  let notes: string[] = [];
+  const asked = { ...touched };
+  try {
+    const cur = toRecord(page, dsId, map, null);
+    const t = resolveTransitions(cur, asked, map.queue?.options ?? []);
+    if (t.derived.queue !== undefined) touched.queue = t.derived.queue;
+    notes = t.notes;
+  } catch (e) {
+    if (e instanceof TransitionError) throw new ApiError(422, 'INVALID_TRANSITION', e.message, { field: e.field });
+    throw e;
+  }
   let properties: Record<string, unknown>;
   try { properties = buildUpdateProperties(map, touched); } catch (e) { throw mapErr(e); }
   const r = await writeAndConfirm(pageId, dsId, map, properties, (p) => matches(p, map, touched));
-  return { record: r.record, reconciled: r.reconciled, unchanged: false };
+  return { record: r.record, reconciled: r.reconciled, unchanged: false, notes };
 }
 
 export interface RegisterInput {
@@ -331,11 +351,7 @@ export async function registerApplication(pageId: string, input: RegisterInput) 
     if (map.queue && hasOption(map.queue, QUEUE.followApplication) && ![fold(QUEUE.closed), fold(QUEUE.outOfFocus), fold(QUEUE.processDone)].includes(q)) {
       put('queue', optionName(map.queue, QUEUE.followApplication));
     }
-    // Envio concluído comprova que o anúncio estava aberto naquela data; nunca reabre encerrada/congelada/banco.
-    if (map.availability && hasOption(map.availability, 'Aberta confirmada') && (rec.availability === 'unknown' || rec.availability === 'to_verify')) {
-      put('availability', optionName(map.availability, 'Aberta confirmada'));
-      put('verifiedAt', date);
-    }
+    // Confirmar candidatura NÃO confirma que o anúncio está aberto: disponibilidade e 'Verificada em' ficam intactas.
   }
   const expectation = (p: NotionPage) => {
     const d = getProp(p, map.appliedOn);
@@ -344,6 +360,39 @@ export async function registerApplication(pageId: string, input: RegisterInput) 
       && fold(readText(getProp(p, map.applicationStage))) === 'enviada';
   };
   const r = await writeAndConfirm(pageId, dsId, map, properties, expectation);
+  return { record: r.record, reconciled: r.reconciled };
+}
+
+// ---------- arquivamento manual ----------
+
+export type ArchiveAction = 'archive' | 'reactivate';
+
+/**
+ * Arquivar/reativar candidatura enviada. Grava SOMENTE "Arquivada" e "Arquivada em": etapa, disponibilidade, fila,
+ * "Não reenviar", data e evidência do envio ficam intactos. O prazo (14 dias) é calculado na leitura.
+ */
+export async function archiveJob(pageId: string, expectedLastEditedTime: string, action: ArchiveAction, today: string = todayCivil()) {
+  const { page, dsId, map } = await resolvePage(pageId);
+  if (page.last_edited_time !== expectedLastEditedTime) throw conflict(page, dsId, map);
+  if (!map.archived || !map.archivedAt) {
+    throw new ApiError(422, 'FIELD_NOT_CONFIGURED', `${NOT_CONFIGURED}: Arquivada, Arquivada em. Veja docs/ARQUIVAMENTO.md.`, { field: 'archived' });
+  }
+  const rec = toRecord(page, dsId, map, null);
+  const fu = followUp(rec, today);
+  const properties: Record<string, unknown> = {};
+  if (action === 'archive') {
+    if (rec.archived === true) throw new ApiError(409, 'ALREADY_ARCHIVED', 'Esta candidatura já está arquivada.');
+    if (fu.state === 'date_missing') throw new ApiError(422, 'NOT_ELIGIBLE', 'Data de envio a confirmar: não é possível calcular o prazo de 14 dias.');
+    if (fu.state !== 'no_response') throw new ApiError(422, 'NOT_ELIGIBLE', 'Só é possível arquivar candidatura em etapa Enviada com 14 dias ou mais desde a data de envio.');
+    properties[map.archived.name] = encode(map.archived, true, 'archived');
+    properties[map.archivedAt.name] = { date: { start: today } };
+  } else {
+    if (rec.archived !== true) throw new ApiError(409, 'NOT_ARCHIVED', 'Esta candidatura não está arquivada.');
+    properties[map.archived.name] = encode(map.archived, false, 'archived');
+    properties[map.archivedAt.name] = { date: null };
+  }
+  const want = action === 'archive';
+  const r = await writeAndConfirm(pageId, dsId, map, properties, (p) => readCheckbox(getProp(p, map.archived)) === want);
   return { record: r.record, reconciled: r.reconciled };
 }
 

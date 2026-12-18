@@ -212,7 +212,7 @@ describe('recortes de perfil (AC: cinco cartões)', () => {
     expect(inRecorte(idealFe({ areas: ['Full Stack'], seniority: 'Sênior' }), 'senior-frontend-mobile')).toBe(false);
     expect(inRecorte(idealFe({ areas: ['Front-end', 'Full Stack'], seniority: 'Sênior' }), 'senior-frontend-mobile')).toBe(false);
     expect(inRecorte(idealFe({ areas: ['Front-end'], seniority: 'Sênior' }), 'senior-frontend-mobile')).toBe(true);
-    expect(inRecorte(idealFe({ areas: ['Mobile'], seniority: 'Especialista', webRole: 'Não anunciada', mobileRole: 'Exigida' }), 'senior-frontend-mobile')).toBe(true);
+    expect(inRecorte(idealFe({ areas: ['Mobile'], seniority: 'Especialista', webRole: 'Não anunciada', mobileRole: 'Exigida', technologies: ['React Native'] }), 'senior-frontend-mobile')).toBe(true);
     const fs = idealFe({ areas: ['Front-end', 'Full Stack'] });
     expect(inRecorte(fs, 'frontend-react-pleno')).toBe(false);
     expect(inRecorte(fs, 'fullstack-react-pleno')).toBe(true);

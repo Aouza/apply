@@ -13,11 +13,12 @@ const schema = z.object({
   queue: z.string(), dependsOn: z.string(), pendencyDetail: z.string().max(8000), doNotResubmit: z.boolean(),
 });
 type Form = z.infer<typeof schema>;
+type FormKey = keyof Form;
 
 const LABEL: Record<EditKey, string> = {
   nextAction: 'Próxima ação', notes: 'Observações e próxima ação', availability: 'Disponibilidade da vaga',
   applicationStage: 'Etapa da candidatura', queue: 'Fila de trabalho', dependsOn: 'Depende de',
-  pendencyDetail: 'Detalhe da pendência', doNotResubmit: 'Não reenviar',
+  pendencyDetail: 'Detalhe da pendência', pendencyReasons: 'Motivos de pendência', doNotResubmit: 'Não reenviar',
 };
 const NOT_CONFIGURED = 'Campo ainda não configurado no Notion';
 
@@ -30,19 +31,23 @@ function initial(r: JobRecord): Form {
 }
 
 export function EditDialog({ open, onClose, record, options, onSaved }: {
-  open: boolean; onClose: () => void; record: JobRecord; options: Record<EditKey, string[]>; onSaved: (r: JobRecord, msg: string) => void;
+  open: boolean; onClose: () => void; record: JobRecord; options: Partial<Record<EditKey, string[]>>; onSaved: (r: JobRecord, msg: string) => void;
 }) {
   // O formulário só existe com o diálogo aberto; reabrir recarrega valores atuais.
   return <Modal open={open} onClose={onClose} title="Editar acompanhamento"><Inner key={record.notionLastEditedAt} {...{ onClose, record, options, onSaved }} /></Modal>;
 }
 
-function Inner({ onClose, record, options, onSaved }: { onClose: () => void; record: JobRecord; options: Record<EditKey, string[]>; onSaved: (r: JobRecord, msg: string) => void }) {
+function Inner({ onClose, record, options, onSaved }: { onClose: () => void; record: JobRecord; options: Partial<Record<EditKey, string[]>>; onSaved: (r: JobRecord, msg: string) => void }) {
   const base = initial(record);
   const { register, handleSubmit, formState: { dirtyFields, isSubmitting, errors }, getValues } = useForm<Form>({ resolver: zodResolver(schema), defaultValues: base });
   const [baseline, setBaseline] = useState(record);
   const [err, setErr] = useState<{ message: string; code?: string; current?: JobRecord } | null>(null);
 
-  const keys: EditKey[] = ['pendencyDetail', 'dependsOn', 'queue', 'availability', 'applicationStage', 'nextAction', 'notes', 'doNotResubmit'];
+  const keys: FormKey[] = ['pendencyDetail', 'dependsOn', 'queue', 'availability', 'applicationStage', 'nextAction', 'notes', 'doNotResubmit'];
+  const [reasons, setReasons] = useState<string[]>(record.pendencyReasons);
+  const reasonOptions = Array.from(new Set([...(options.pendencyReasons ?? []), ...record.pendencyReasons]));
+  const reasonsDirty = [...reasons].sort().join('|') !== [...baseline.pendencyReasons].sort().join('|');
+  const toggleReason = (o: string) => setReasons((cur) => (cur.includes(o) ? cur.filter((x) => x !== o) : [...cur, o]));
   const editable = (k: EditKey) => baseline.editableFields.includes(k);
 
   const submit = handleSubmit(async (v) => {
@@ -52,10 +57,11 @@ function Inner({ onClose, record, options, onSaved }: { onClose: () => void; rec
       if (!editable(k) || !dirtyFields[k]) continue;
       changes[k] = k === 'doNotResubmit' ? v[k] : (v[k] as string) === '' ? null : v[k];
     }
+    if (editable('pendencyReasons') && reasonsDirty) changes.pendencyReasons = reasons;
     if (!Object.keys(changes).length) { onClose(); return; }
     try {
-      const res = await fetchJson<{ record: JobRecord; reconciled: boolean }>(`/api/jobs/${record.pageId}`, { method: 'PATCH', body: JSON.stringify({ expectedLastEditedTime: baseline.notionLastEditedAt, changes }) });
-      onSaved(res.record, res.reconciled ? 'Salvo no Notion (confirmado após reconciliação).' : 'Salvo no Notion.');
+      const res = await fetchJson<{ record: JobRecord; reconciled: boolean; notes?: string[] }>(`/api/jobs/${record.pageId}`, { method: 'PATCH', body: JSON.stringify({ expectedLastEditedTime: baseline.notionLastEditedAt, changes }) });
+      onSaved(res.record, (res.reconciled ? 'Salvo no Notion (confirmado após reconciliação).' : 'Salvo no Notion.') + (res.notes?.length ? ` ${res.notes.join(' ')}` : ''));
     } catch (e) {
       const ce = e as ApiClientError;
       // Mantém o formulário aberto e o rascunho intacto.
@@ -72,6 +78,15 @@ function Inner({ onClose, record, options, onSaved }: { onClose: () => void; rec
           {err.current && <ul className="mt-1 list-disc pl-4 text-xs">{keys.filter((k) => dirtyFields[k]).map((k) => <li key={k}>{LABEL[k]} no Notion agora: “{String(initial(err.current!)[k] || '(vazio)')}” × seu rascunho: “{String(getValues(k) || '(vazio)')}”</li>)}</ul>}
         </Banner>
       )}
+      <fieldset className="space-y-1" disabled={!editable('pendencyReasons') || isSubmitting}>
+        <legend className="mb-1 text-sm font-medium">{LABEL.pendencyReasons}</legend>
+        {reasonOptions.length === 0 && <p className="text-xs text-muted">Nenhuma opção disponível.</p>}
+        {reasonOptions.map((o) => (
+          <label key={o} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5" checked={reasons.includes(o)} onChange={() => toggleReason(o)} />{o}</label>
+        ))}
+        {reasons.length > 0 && <button type="button" className="text-xs underline" onClick={() => setReasons([])}>Limpar todos os motivos</button>}
+        {!editable('pendencyReasons') && <p className="text-xs text-muted">{baseline.editBlocked.pendencyReasons ?? NOT_CONFIGURED}</p>}
+      </fieldset>
       {keys.map((k) => {
         const ok = editable(k);
         const id = `f-${k}`;

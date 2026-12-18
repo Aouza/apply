@@ -30,7 +30,7 @@ O esquema da base central foi conferido em 18/12/2026 via Notion e coincide com 
 - **"A confirmar" é preservado**: nunca vira ausência nem zero. Vazio e "A confirmar" são tratados como desconhecidos; para cada recorte o app calcula "N confirmadas · M para classificar" usando só os campos do predicado daquele recorte.
 - **Seletores únicos** (`src/lib/domain/selectors.ts`): `canBePending`, `notSentUnblocked`, `blockedNotSent`, `sendToVerify`, `historyToReview`, `isSent`, `isClosed`. Pendentes = não enviadas + bloqueadas + envio a conferir + histórico a revisar (partição disjunta). Home, listas, filtros e testes usam o mesmo `selectJobs`; totais são calculados antes da paginação.
 - **Enviadas** = somente etapa `Enviada`. `Contato recebido`, `Entrevista` e `Não avançou` não comprovam envio retroativamente. `Não reenviar` não é prova de envio. Uma vaga enviada e depois encerrada aparece em Enviadas e Encerradas, nunca em Pendências.
-- **Cinco perfis** (sobrepostos; não some): Front-end web·React·Pleno; Full Stack·React·Pleno; Somente Mobile; Web e Mobile; Front-end/Mobile·Sênior. Pleno é exato; `Pleno/Sênior`, `Júnior/Pleno` e nível desconhecido ficam acessíveis pelos chips "Incluir Pleno/Sênior" e "Nível a confirmar". "Escopo confirmado" do recorte Sênior = Atuação web **ou** mobile `Exigida` (interpretação documentada; ajuste em `evalRecorte` se a regra de negócio for outra). Título nunca classifica: só os campos.
+- **Cinco perfis** (sobrepostos; não some): Front-end web·React·Pleno; Full Stack·React·Pleno; Somente Mobile; Web e Mobile; Front-end/Mobile·Sênior. Pleno é exato; `Pleno/Sênior`, `Júnior/Pleno` e nível desconhecido ficam acessíveis pelos chips "Incluir Pleno/Sênior" e "Nível a confirmar". Recorte Sênior = Front-end ou Mobile, **sem** Full Stack, nível Sênior/Especialista/Liderança **e** (web `Exigida` com React web `Exigido`/`Alternativa aceita` **ou** mobile `Exigida` com React Native na Stack). Stack vazia conta como "a confirmar" (vai para Classificação a completar), nunca como comprovada. Título nunca classifica: só os campos.
 - **Pendências**: um grupo principal por registro, com precedência Revisar histórico → Conferir envio → CAPTCHA/acesso → Confirmar e-mail → Dados/erro/outro → Completar cadastro → Mapeadas ainda não enviadas. Todos os motivos continuam visíveis como etiquetas. Bloqueio sem motivo mostra "Motivo a detalhar".
 
 ## Rotas
@@ -50,7 +50,7 @@ O esquema da base central foi conferido em 18/12/2026 via Notion e coincide com 
 
 ## Gravações
 
-Registrar envio (exige confirmação explícita, data e evidência) grava no **mesmo** registro, de forma coerente: etapa `Enviada`, `Data de envio`, `Confirmação da candidatura`, `Não reenviar`, `Atualização do registro`, fila `Acompanhar candidatura` (exceto registros encerrados/descartados/finalizados) e, só se a disponibilidade ainda era incerta, `Aberta confirmada` + `Verificada em`. Nunca reabre anúncio encerrado/congelado/banco; nunca cria páginas. Depois relê o Notion para confirmar e invalida o snapshot. A etapa `Enviada` não é gravável pela edição geral. Abrir um link nunca registra candidatura.
+Registrar envio (exige confirmação explícita, data e evidência) grava no **mesmo** registro, de forma coerente: etapa `Enviada`, `Data de envio`, `Confirmação da candidatura`, `Não reenviar`, `Atualização do registro`, fila `Acompanhar candidatura` (exceto registros encerrados/descartados/finalizados). **Não altera a disponibilidade nem `Verificada em`**: confirmar candidatura não confirma que o anúncio está aberto. Nunca cria páginas. Depois relê o Notion para confirmar e invalida o snapshot. A etapa `Enviada` não é gravável pela edição geral. Abrir um link nunca registra candidatura.
 
 ## Configurar login (Auth.js + GitHub)
 
@@ -84,3 +84,11 @@ Versões testadas: Next 16.5, React 19.3, TypeScript 5.9, Tailwind 4.3, next-aut
 `src/lib/domain` (status, seletores/recortes, duplicidade, filtros — sem SDK) · `src/lib/notion` (esquema, adapter, escrita, provedores real/demo, fila/retry) · `src/lib/server` (cache/snapshot, autorização, rotas) · `src/components` (UI) · `scripts/` (schema) · `e2e/`.
 
 Veja `docs/LIMITACOES.md` para o relatório de limitações e o que ficou para evolução.
+
+
+## Enviadas, prazo de 14 dias e arquivamento manual
+
+- `/enviadas?grupo=recentes|sem-retorno|arquivadas|todas` (padrão: todas). **Enviadas recentes** = etapa Enviada com menos de 14 dias corridos desde `Data de envio`; ao completar 14 dias passa para **Sem retorno**; **Arquivadas** saem dessas duas listas, mas continuam em *Todas as enviadas* e no histórico completo (`/vagas?grupo=arquivadas` lista qualquer arquivada).
+- "Sem retorno" é só **tempo decorrido sem atualização registrada**; não afirma ausência real de contato. Só aparece para etapa Enviada e sem arquivamento (Contato recebido, Entrevista e Não avançou ficam fora). Sem data de envio válida: "Data a confirmar", sem prazo calculado (aparece apenas em *Todas as enviadas*).
+- Arquivar/Reativar é manual (botão no cartão e no detalhe; `POST /api/jobs/[id]/archive`) e independe de etapa e disponibilidade: grava só `Arquivada` e `Arquivada em`. O prazo é calculado na leitura (sem gravações diárias, sem arquivamento automático). Esses dois campos ainda **não existem** no Notion: veja `docs/ARQUIVAMENTO.md`. Sem eles o botão fica desativado ("Campo ainda não configurado") e o contador *Arquivadas* mostra "—", não zero.
+- Edição: "Motivos de pendência" é editável (adicionar, remover, limpar tudo). Transições são validadas (`src/lib/domain/transitions.ts`): etapa de enviada não retrocede, `Não reenviar` não é desligado com histórico de envio, e a fila é ajustada de forma coerente quando você não a escolhe (a tela informa).

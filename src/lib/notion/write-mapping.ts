@@ -15,6 +15,7 @@ export const patchChangesSchema = z.object({
   queue: z.string().max(100).nullable().optional(),
   dependsOn: z.string().max(100).nullable().optional(),
   pendencyDetail: z.string().max(MAX_TEXT).nullable().optional(),
+  pendencyReasons: z.array(z.string().max(100)).max(20).optional(),
   doNotResubmit: z.boolean().optional(),
 }).strict();
 export type PatchChanges = z.infer<typeof patchChangesSchema>;
@@ -46,6 +47,16 @@ export function encode(f: ResolvedField, v: unknown, key: string): unknown {
       const match = f.options.find((o) => o.toLowerCase() === name.toLowerCase());
       if (!match) throw new WriteMappingError('INVALID_OPTION', `Opção "${name}" não existe em ${f.name}.`, key);
       return { [f.type]: { name: match } };
+    }
+    case 'multi_select': {
+      const names = Array.isArray(v) ? v.map(String) : v == null || v === '' ? [] : [String(v)];
+      const out: string[] = [];
+      for (const n of names) {
+        const match = f.options.find((o) => o.toLowerCase() === n.toLowerCase());
+        if (!match) throw new WriteMappingError('INVALID_OPTION', `Opção "${n}" não existe em ${f.name}.`, key);
+        if (!out.includes(match)) out.push(match);
+      }
+      return { multi_select: out.map((name) => ({ name })) };
     }
     default: throw new WriteMappingError('NOT_EDITABLE', `Tipo ${f.type} não suportado para escrita.`, key);
   }

@@ -8,7 +8,7 @@ export const rec = (o: Partial<JobRecord> = {}): JobRecord => ({
   availability: 'unknown', applicationStage: 'unknown', queue: null, origin: null, organizedReason: null, organizedAt: null,
   pendencyReasons: [], dependsOn: null, pendencyDetail: null, pendencyUrl: null,
   webRole: null, mobileRole: null, reactWeb: null, backendRequired: null, alsoWeb: null, restrictions: null,
-  doNotResubmit: null, nextAction: null, notes: null, appliedOn: null, applicationConfirmation: null,
+  doNotResubmit: null, archived: null, archivedAt: null, nextAction: null, notes: null, appliedOn: null, applicationConfirmation: null,
   availabilityVerifiedAt: null, availabilityEvidenceUrl: null, lastChecked: null, operationalUpdatedAt: null,
   notionLastEditedAt: '2026-12-01T00:00:00.000Z', fetchedAt: '2026-12-17T00:00:00.000Z',
   legacy: {}, warnings: [], duplicates: [], editableFields: [], editBlocked: {}, ...o,
