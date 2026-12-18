@@ -21,6 +21,8 @@ Jornada E2E (Playwright, contra o dev server em modo demo):
 2. Em cada uma das três bases: `…` → Conexões → adicione a integração (leitura e atualização).
 3. Os IDs em `.env.example` são os **data source IDs** da spec (a API usa data sources, não o database ID).
 4. `pnpm schema:check` lista campos encontrados/ausentes (somente leitura).
+5. As tabelas **Mobile** e **Sênior** usam `NOTION_MOBILE_DATA_SOURCE_ID` e `NOTION_SENIOR_DATA_SOURCE_ID` (opcionais: sem elas aparecem como "não configuradas"). São tabelas de mapeamento: sem etapa de candidatura, sem "Registrar envio" e fora do plano de esquema. Mostram `Backend obrigatório`, `Também exige web` e `Restrições e lacunas`.
+6. **Nova tabela no futuro:** exige mudança no código (as 5 coleções são fixas). Veja `src/lib/domain/types.ts`.
 
 Os esquemas reais das três fontes foram conferidos em 17/12/2026 via Notion e coincidem com o mapeamento do código (`src/lib/notion/fields.ts`). **A integração real com a API do Notion não foi exercitada ponta a ponta** (sem token nesta sessão); a paginação/erros são cobertos por testes com `fetch` simulado.
 

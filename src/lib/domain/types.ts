@@ -1,14 +1,22 @@
-export type CollectionKey = 'frontend' | 'fullstack' | 'future';
-export const COLLECTIONS: CollectionKey[] = ['frontend', 'fullstack', 'future'];
+export type CollectionKey = 'frontend' | 'fullstack' | 'future' | 'mobile' | 'senior';
+export const COLLECTIONS: CollectionKey[] = ['frontend', 'fullstack', 'future', 'mobile', 'senior'];
+/** Só Front-end e Full Stack acompanham candidatura (etapa, envio, não reenviar). As demais são mapeamentos. */
+export const tracksApplication = (c: CollectionKey) => c === 'frontend' || c === 'fullstack';
+/** Rota da aba de cada coleção. */
+export const COLLECTION_ROUTE: Record<CollectionKey, string> = { frontend: '/frontend', fullstack: '/fullstack', future: '/future', mobile: '/mobile', senior: '/senior' };
 export const COLLECTION_LABEL: Record<CollectionKey, string> = {
   frontend: 'Front-end',
   fullstack: 'Full Stack',
   future: 'Futuras',
+  mobile: 'Mobile',
+  senior: 'Sênior',
 };
 export const COLLECTION_NOTION_NAME: Record<CollectionKey, string> = {
   frontend: 'Controle de candidaturas',
   fullstack: 'Full Stack — vagas mapeadas',
   future: 'Mapa de empresas — vagas encerradas e potenciais',
+  mobile: 'Mobile React Native — vagas mapeadas',
+  senior: 'Sênior — Front-end e Mobile React',
 };
 
 export type Availability = 'open' | 'to_verify' | 'frozen' | 'closed' | 'unknown';
@@ -107,4 +115,6 @@ export interface JobRecord {
   duplicates: DuplicateRef[];
   editableFields: EditKey[];
   editBlocked: Partial<Record<EditKey, string>>;
+  /** Campos específicos de algumas tabelas (ex.: Mobile). Só exibição. */
+  extras: { label: string; value: string }[];
 }

@@ -150,3 +150,28 @@ describe('registrar envio com esquema aplicado', () => {
     expect(out.record.rawStatuses['Status']).toBe('Enviada');
   });
 });
+
+describe('Mobile e Sênior (tabelas de mapeamento)', () => {
+  it('são lidas, mostram campos extras e não inventam candidatura', async () => {
+    const snap = await getSnapshot();
+    expect(snap.sources.mobile.status).toBe('ok');
+    expect(snap.sources.senior.status).toBe('ok');
+    const m = snap.sources.mobile.records.find((r) => r.externalIdentifier === 'KA-31')!;
+    expect(m.extras).toEqual(expect.arrayContaining([{ label: 'Também exige web', value: 'Diferencial' }, { label: 'Backend obrigatório', value: 'Não' }]));
+    expect(m.applicationStage).toBe('unknown');
+    expect(m.availability).toBe('unknown'); // "Abertura a verificar" ≠ aberta
+    expect(m.editableFields).toEqual(['notes']); // só notas; sem Status/Não reenviar nessas tabelas
+    const s = snap.sources.senior.records[0]!;
+    expect(s.seniority).toBe('Sênior');
+    expect(s.opportunityType).toBeNull(); // "Banco de talentos" em Situação da pesquisa não vira tipo
+  });
+  it('não inflam a contagem de candidatura "não informada"', async () => {
+    const sum = buildSummary(await getSnapshot());
+    expect(sum.perCollection.map((c) => c.collection)).toEqual(['frontend', 'fullstack', 'future', 'mobile', 'senior']);
+    expect(sum.applications.unknown).toBe(9); // 5 front-end + 4 full stack sem etapa; Mobile/Sênior/Futuras ficam de fora
+  });
+  it('registrar envio é recusado nessas tabelas', async () => {
+    const m = (await getSnapshot()).sources.mobile.records[0]!;
+    await expect(registerApplication(m.pageId, { expectedLastEditedTime: m.notionLastEditedAt, appliedOn: '2026-12-17', confirmed: true, confirmationNote: 'x' })).rejects.toMatchObject({ code: 'FIELD_NOT_CONFIGURED' });
+  });
+});

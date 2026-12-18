@@ -6,6 +6,8 @@ export const DEMO_IDS = {
   frontend: '11111111-1111-4111-8111-111111111111',
   fullstack: '22222222-2222-4222-8222-222222222222',
   future: '33333333-3333-4333-8333-333333333333',
+  mobile: '44444444-4444-4444-8444-444444444444',
+  senior: '55555555-5555-4555-8555-555555555555',
 } as const;
 
 const sel = (name: string | null): NotionProperty => ({ type: 'select', select: name ? { name } : null });
@@ -26,6 +28,15 @@ const CONTRACTS = ['CLT', 'PJ', 'PJ ou cooperado', 'Não informado'];
 const MODES = ['Remoto', 'Híbrido', 'Presencial', 'Não informada', 'A esclarecer'];
 const LEGACY_STATUS = ['Enviada', 'Inscrição existente', 'Entrevista', 'Contato recebido', 'Cadastro incompleto', 'Confirmação pendente', 'Não avançou', 'Encerrada', 'Congelada', 'Banco de talentos', 'Descartada', 'A verificar'];
 const LEVELS = ['Pleno', 'Pleno/Sênior', 'Júnior/Pleno', 'A confirmar'];
+
+const MAPPING_PROPS: Record<string, [string, string[]?]> = {
+  Vaga: ['title'], Empresa: ['rich_text'], Identificador: ['rich_text'], Link: ['url'], Fonte: ['url'], Stack: ['rich_text'],
+  Nível: ['select', ['Pleno', 'Pleno/Sênior', 'Sênior', 'Especialista', 'Liderança', 'A confirmar']],
+  Perfil: ['select', ['Front-end', 'Mobile', 'Web e Mobile']], Modalidade: ['select', ['Remoto', 'Híbrido', 'Presencial', 'A esclarecer']],
+  Contrato: ['select', ['CLT', 'PJ', 'Não informado']], 'Observações e próxima ação': ['rich_text'], 'Última checagem': ['date'],
+  'Situação da pesquisa': ['select', ['A verificar', 'Restrição identificada', 'Banco de talentos', 'Encerrada']],
+  'Backend obrigatório': ['checkbox'], 'Também exige web': ['select', ['Sim', 'Diferencial', 'Não mencionado', 'A confirmar']], 'Restrições e lacunas': ['rich_text'],
+};
 
 const SCHEMAS: Record<keyof typeof DEMO_IDS, DataSourceSchema> = {
   // Modo legado: sem Stack/Nível/Perfil/Disponibilidade e sem campos novos.
@@ -49,6 +60,8 @@ const SCHEMAS: Record<keyof typeof DEMO_IDS, DataSourceSchema> = {
     'Situação da pesquisa': ['select', ['Histórico de candidatura', 'A verificar', 'Encerrada', 'Restrição identificada']],
     'Observações e próxima ação': ['rich_text'], 'Última checagem': ['date'],
   }),
+  mobile: schemaOf(DEMO_IDS.mobile, 'Mobile React Native — vagas mapeadas (demo)', MAPPING_PROPS),
+  senior: schemaOf(DEMO_IDS.senior, 'Sênior — Front-end e Mobile React (demo)', MAPPING_PROPS),
 };
 
 let n = 0;
@@ -83,7 +96,14 @@ function seed(): Record<keyof typeof DEMO_IDS, NotionPage[]> {
     page('future', { Vaga: title('Full Stack (abertura não confirmada)'), Empresa: rt('Ro Fintech'), Link: url(null), Fonte: rt(null), Perfil: sel('Full Stack'), Nível: sel('A confirmar'), Stack: rt('React, Node'), Modalidade: sel('A esclarecer'), Contrato: sel('Não informado'), 'Motivo para acompanhar': sel('Abertura não confirmada'), 'Situação da pesquisa': sel('A verificar'), 'Observações e próxima ação': rt('Site de carreiras pediu login; não indica encerramento.'), 'Última checagem': date('2026-12-04') }),
     page('future', { Vaga: title('Dev Front-end — condições a avaliar'), Empresa: rt('Ro Fintech'), Link: url('https://ro.exemplo.test/jobs/f1'), Fonte: rt(null), Perfil: sel('Front-end'), Nível: sel('Pleno/Sênior'), Stack: rt('React'), Modalidade: sel('Presencial'), Contrato: sel('PJ'), 'Motivo para acompanhar': sel('Condições a avaliar'), 'Situação da pesquisa': sel('A verificar'), 'Observações e próxima ação': rt(null), 'Última checagem': date(null) }),
   ];
-  return { frontend: fe, fullstack: fs, future: fu };
+  const mb: NotionPage[] = [
+    page('mobile', { Vaga: title('Desenvolvedor React Native Pleno'), Empresa: rt('Kappa Apps'), Identificador: rt('KA-31'), Link: url('https://kappa.exemplo.test/vagas/31'), Fonte: url('https://portal.exemplo.test/kappa'), Stack: rt('React Native, TypeScript, Expo'), Nível: sel('Pleno'), Perfil: sel('Mobile'), Modalidade: sel('Remoto'), Contrato: sel('CLT'), 'Observações e próxima ação': rt('Requisitos mobile não comprovam experiência. Abertura a verificar.'), 'Última checagem': date('2026-12-12'), 'Situação da pesquisa': sel('A verificar'), 'Backend obrigatório': chk(false), 'Também exige web': sel('Diferencial'), 'Restrições e lacunas': rt('Pede publicação em lojas.') }),
+    page('mobile', { Vaga: title('React Native / React Web'), Empresa: rt('Lambda Pay'), Identificador: rt(null), Link: url(null), Fonte: url(null), Stack: rt('React Native, React'), Nível: sel('A confirmar'), Perfil: sel('Web e Mobile'), Modalidade: sel('A esclarecer'), Contrato: sel('Não informado'), 'Observações e próxima ação': rt(null), 'Última checagem': date(null), 'Situação da pesquisa': sel(null), 'Backend obrigatório': chk(true), 'Também exige web': sel('Sim'), 'Restrições e lacunas': rt(null) }),
+  ];
+  const sr: NotionPage[] = [
+    page('senior', { Vaga: title('Front-end Sênior React'), Empresa: rt('Mu Cloud'), Identificador: rt('MU-9'), Link: url('https://mu.exemplo.test/9'), Fonte: url(null), Stack: rt('React, Next.js'), Nível: sel('Sênior'), Perfil: sel('Front-end'), Modalidade: sel('Remoto'), Contrato: sel('PJ'), 'Observações e próxima ação': rt(null), 'Última checagem': date('2026-12-09'), 'Situação da pesquisa': sel('Banco de talentos'), 'Backend obrigatório': chk(false), 'Também exige web': sel('Não mencionado'), 'Restrições e lacunas': rt(null) }),
+  ];
+  return { frontend: fe, fullstack: fs, future: fu, mobile: mb, senior: sr };
 }
 
 function toStored(prop: NotionProperty, payload: any): NotionProperty {  

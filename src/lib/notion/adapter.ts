@@ -1,4 +1,4 @@
-import type { CollectionKey, EditKey, JobRecord } from '../domain/types';
+import { tracksApplication, type CollectionKey, type EditKey, type JobRecord } from '../domain/types';
 import { normalizeStatus } from '../domain/status';
 import { isHttpUrl, safeUrl } from '../domain/text';
 import type { FieldKey, FieldMap } from './fields';
@@ -13,11 +13,11 @@ export function editSupport(collection: CollectionKey, map: FieldMap): { editabl
     nextAction: collection === 'frontend' ? 'legacyNextAction' : null,
     notes: collection === 'frontend' ? null : 'notes',
     availability: 'availability',
-    applicationStage: 'applicationStage',
     analysisStage: 'analysisStage',
     priority: 'priority',
-    legacyStatus: collection === 'future' ? null : 'legacyStatus',
-    doNotResubmit: collection === 'future' ? null : 'doNotResubmit',
+    legacyStatus: tracksApplication(collection) ? 'legacyStatus' : null,
+    doNotResubmit: tracksApplication(collection) ? 'doNotResubmit' : null,
+    applicationStage: tracksApplication(collection) ? 'applicationStage' : null,
   };
   const editable: EditKey[] = [];
   const blocked: Partial<Record<EditKey, string>> = {};
@@ -59,6 +59,13 @@ export function pageToJob(page: NotionPage, collection: CollectionKey, dataSourc
   const profile = T('profile');
   const { editable, blocked } = editSupport(collection, map);
   const warnings = [...st.warnings];
+  const extras: { label: string; value: string }[] = [];
+  const backend = readCheckbox(getProp(page, map.backendRequired));
+  if (backend !== null) extras.push({ label: 'Backend obrigatório', value: backend ? 'Sim' : 'Não' });
+  const alsoWeb = T('alsoWeb');
+  if (alsoWeb) extras.push({ label: 'Também exige web', value: alsoWeb });
+  const restrictions = T('restrictions');
+  if (restrictions) extras.push({ label: 'Restrições e lacunas', value: restrictions });
   const doNotResubmit = readCheckbox(getProp(page, map.doNotResubmit));
   if (doNotResubmit === true && st.applicationStage === 'unknown') warnings.push('Marcada como "Não reenviar" sem etapa de candidatura informada.');
 
@@ -108,5 +115,6 @@ export function pageToJob(page: NotionPage, collection: CollectionKey, dataSourc
     duplicates: [],
     editableFields: editable,
     editBlocked: blocked,
+    extras,
   };
 }

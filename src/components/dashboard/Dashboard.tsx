@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { fetchJson } from '@/components/api';
 import { Banner, Loading } from '@/components/feedback/feedback';
 import { SyncButton } from '@/components/layout/SyncButton';
-import { COLLECTION_LABEL, type CollectionKey } from '@/lib/domain/types';
+import { COLLECTION_LABEL, COLLECTION_ROUTE, type CollectionKey } from '@/lib/domain/types';
 import { formatInstant } from '@/lib/domain/text';
 import type { buildSummary } from '@/lib/server/summary';
 import { btnGhost } from '@/components/ui';
@@ -28,9 +28,10 @@ export function Dashboard() {
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <Banner tone="error" title="Não foi possível carregar o resumo">{(q.error as Error | null)?.message}</Banner>;
   const s = q.data;
-  const down = s.perCollection.filter((c) => c.status === 'error' || c.status === 'unconfigured');
+  const down = s.perCollection.filter((c) => c.status === 'error');
+  const unconfigured = s.perCollection.filter((c) => c.status === 'unconfigured');
   const stale = s.perCollection.filter((c) => c.status === 'stale');
-  const route = (c: CollectionKey) => (c === 'future' ? '/future' : `/${c}`);
+  const route = (c: CollectionKey) => COLLECTION_ROUTE[c];
 
   return (
     <div className="space-y-4">
@@ -43,6 +44,7 @@ export function Dashboard() {
       </div>
       {s.mode === 'demo' && <Banner tone="info" title="Modo demonstração">Dados fictícios. Configure o Notion para ver as bases reais.</Banner>}
       {down.map((c) => <Banner key={c.collection} tone="error" title={`${COLLECTION_LABEL[c.collection]} indisponível`}>{c.error?.message ?? 'Fonte não configurada'}. Esta coleção <strong>não</strong> está contada como zero; os totais abaixo são parciais.</Banner>)}
+      {unconfigured.map((c) => <Banner key={c.collection} tone="info" title={`${COLLECTION_LABEL[c.collection]} não configurada`}>Adicione o ID da fonte no <code>.env.local</code> (veja o README). Não entra nas contagens.</Banner>)}
       {stale.map((c) => <Banner key={c.collection} title={`${COLLECTION_LABEL[c.collection]} desatualizada`}>Exibindo a última leitura completa; a atualização falhou.</Banner>)}
       <p className="text-xs text-muted">Escopo: {s.scope}</p>
 
@@ -69,7 +71,7 @@ export function Dashboard() {
           <Stat label="Enviadas / inscrição existente" value={s.applications.sentOrExisting} />
           <Stat label="Entrevistas" value={s.applications.interview} />
           <Stat label="Cadastros incompletos" value={s.applications.incomplete} />
-          <Stat label="Etapa não informada" value={s.applications.unknown} hint="não prova que nunca houve envio" />
+          <Stat label="Etapa não informada" value={s.applications.unknown} hint="Front-end e Full Stack; não prova que nunca houve envio" />
           <Stat label="Com dados divergentes" value={s.withWarnings} />
           <Stat label="Bancos de talentos" value={s.talentBanks} hint="não é abertura imediata" />
         </div>

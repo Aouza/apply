@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ExternalLink, FileText, Copy, ShieldAlert } from 'lucide-react';
-import { COLLECTION_LABEL, type JobRecord } from '@/lib/domain/types';
+import { COLLECTION_LABEL, tracksApplication, type JobRecord } from '@/lib/domain/types';
 import { formatCivil } from '@/lib/domain/text';
 import { AnalysisBadge, AvailabilityBadge, Badge, StageBadge, WarningBadge } from '@/components/status/badges';
 import { btnGhost } from '@/components/ui';
@@ -13,7 +13,7 @@ const dash = <span className="text-muted">Não informado</span>;
 
 export function JobCard({ job, backTo }: { job: JobRecord; backTo?: string }) {
   const href = `/jobs/${job.pageId}${backTo ? `?from=${encodeURIComponent(backTo)}` : ''}`;
-  const future = job.collection === 'future';
+  const future = !tracksApplication(job.collection); // mapeamento: sem etapa de candidatura
   return (
     <article className="rounded-xl border border-line bg-card p-4 shadow-sm" aria-label={`${job.title}${job.company ? ` — ${job.company}` : ''}`}>
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
@@ -50,6 +50,7 @@ export function JobCard({ job, backTo }: { job: JobRecord; backTo?: string }) {
         {job.duplicates.length > 0 && <Badge icon={Copy} tone="bg-fuchsia-50 text-fuchsia-900 border-fuchsia-300">Possível duplicata</Badge>}
       </div>
 
+      {job.extras.length > 0 && <p className="mt-2 flex flex-wrap gap-1.5 text-xs">{job.extras.filter((x) => x.label !== 'Restrições e lacunas').map((x) => <span key={x.label} className="rounded border border-line bg-white px-1.5 py-0.5">{x.label}: <strong>{x.value}</strong></span>)}</p>}
       {(job.nextAction || (!future && job.notes)) && (
         <p className="mt-3 line-clamp-3 whitespace-pre-line rounded-lg bg-slate-50 p-2 text-sm"><span className="font-semibold">{job.nextAction ? 'Próxima ação: ' : 'Notas: '}</span>{job.nextAction ?? job.notes}</p>
       )}

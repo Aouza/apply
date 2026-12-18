@@ -1,4 +1,4 @@
-import type { CollectionKey } from '../domain/types';
+import { tracksApplication, type CollectionKey } from '../domain/types';
 import type { DataSourceSchema } from './types';
 import { fold } from '../domain/text';
 
@@ -32,6 +32,8 @@ export type PlanAction =
   | { kind: 'type_mismatch'; name: string; expected: PlanType; actual: string }; // informativo; nunca altera
 
 export function computePlan(collection: CollectionKey, schema: DataSourceSchema): PlanAction[] {
+  // Tabelas Mobile/Sênior são só mapeamento: não recebem campos de candidatura.
+  if (collection === 'mobile' || collection === 'senior') return [];
   const props = Object.values(schema.properties);
   const actions: PlanAction[] = [];
   for (const s of PLAN_SPECS) {

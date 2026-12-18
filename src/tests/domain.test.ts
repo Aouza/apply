@@ -82,7 +82,7 @@ const rec = (o: Partial<JobRecord>): JobRecord => ({
   analysisStage: 'unknown', opportunityType: null, priority: null, discarded: false, followReason: null, researchSituation: null, doNotResubmit: null,
   nextAction: null, notes: null, appliedOn: null, applicationConfirmation: null, availabilityVerifiedAt: null, availabilityEvidenceUrl: null, lastChecked: null,
   operationalUpdatedAt: null, notionLastEditedAt: '2026-12-01T00:00:00.000Z', fetchedAt: '2026-12-17T00:00:00.000Z', rawStatuses: {}, warnings: [],
-  duplicates: [], editableFields: [], editBlocked: {}, ...o,
+  duplicates: [], editableFields: [], editBlocked: {}, extras: [], ...o,
 });
 
 describe('duplicidade', () => {

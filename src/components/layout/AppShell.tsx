@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Briefcase, Clock3, Home, Layers, Settings } from 'lucide-react';
+import { Award, Briefcase, Clock3, Home, Layers, Settings, Smartphone } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 
 const NAV = [
@@ -9,6 +9,8 @@ const NAV = [
   { href: '/frontend', label: 'Front-end', icon: Briefcase },
   { href: '/fullstack', label: 'Full Stack', icon: Layers },
   { href: '/future', label: 'Futuras', icon: Clock3 },
+  { href: '/mobile', label: 'Mobile', icon: Smartphone },
+  { href: '/senior', label: 'Sênior', icon: Award },
 ];
 
 export function AppShell({ children, demo }: { children: React.ReactNode; demo: boolean }) {
@@ -22,7 +24,7 @@ export function AppShell({ children, demo }: { children: React.ReactNode; demo: 
 
   const links = NAV.map(({ href, label, icon: I }) => (
     <Link key={href} href={href} aria-current={active(href) ? 'page' : undefined}
-      className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs md:flex-none md:flex-row md:justify-start md:gap-2 md:rounded-lg md:px-3 md:text-sm ${active(href) ? 'font-bold text-accent md:bg-indigo-50' : 'text-muted'}`}>
+      className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[11px] md:flex-none md:flex-row md:justify-start md:gap-2 md:rounded-lg md:px-3 md:text-sm ${active(href) ? 'font-bold text-accent md:bg-indigo-50' : 'text-muted'}`}>
       <I aria-hidden className="size-5" />{label}
     </Link>
   ));

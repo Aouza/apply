@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Pencil, Send, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
-import { COLLECTION_LABEL, type EditKey, type JobRecord } from '@/lib/domain/types';
+import { COLLECTION_LABEL, COLLECTION_ROUTE, tracksApplication, type EditKey, type JobRecord } from '@/lib/domain/types';
 import { formatCivil, formatInstant } from '@/lib/domain/text';
 import type { BlockDTO } from '@/lib/server/blocks';
 import { fetchJson, ApiClientError } from '@/components/api';
@@ -65,8 +65,8 @@ export function JobDetail({ id }: { id: string }) {
     return <div className="space-y-3"><Banner tone="error" title={e?.status === 404 ? 'Registro não encontrado' : 'Não foi possível carregar'}>{e?.message}</Banner><Link className={btnGhost} href="/">Voltar ao início</Link></div>;
   }
   const { record: r, body, options, capabilities } = q.data;
-  const safeFrom = from && from.startsWith('/') && !from.startsWith('//') ? from : `/${r.collection === 'future' ? 'future' : r.collection}`;
-  const future = r.collection === 'future';
+  const safeFrom = from && from.startsWith('/') && !from.startsWith('//') ? from : COLLECTION_ROUTE[r.collection];
+  const future = !tracksApplication(r.collection); // tabela de mapeamento: sem etapa/envio
   const onSaved = async (rec: JobRecord, msg: string) => {
     qc.setQueryData<DetailResp>(['job', id], (old) => (old ? { ...old, record: rec } : old));
     await qc.invalidateQueries({ queryKey: ['jobs'] });
@@ -123,6 +123,12 @@ export function JobDetail({ id }: { id: string }) {
           <Row label="Contrato">{r.contract ?? nd}</Row>
         </dl>
       </Section>
+
+      {r.extras.length > 0 && (
+        <Section title="Requisitos desta tabela">
+          <dl>{r.extras.map((x) => <Row key={x.label} label={x.label}><span className="whitespace-pre-line">{x.value}</span></Row>)}</dl>
+        </Section>
+      )}
 
       <Section title="Próxima ação e observações">
         <dl>

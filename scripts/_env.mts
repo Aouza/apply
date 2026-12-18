@@ -20,7 +20,9 @@ export function sources() {
     ['frontend', e.NOTION_FRONTEND_DATA_SOURCE_ID],
     ['fullstack', e.NOTION_FULLSTACK_DATA_SOURCE_ID],
     ['future', e.NOTION_FUTURE_DATA_SOURCE_ID],
-  ] as [CollectionKey, string | undefined][]);
+    ['mobile', e.NOTION_MOBILE_DATA_SOURCE_ID],
+    ['senior', e.NOTION_SENIOR_DATA_SOURCE_ID],
+  ] as [CollectionKey, string | undefined][]).filter(([c, id]) => id || !['mobile', 'senior'].includes(c));
 }
 
 export function provider() {

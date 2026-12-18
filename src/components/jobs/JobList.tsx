@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Filter, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { COLLECTION_LABEL, type CollectionKey, type JobRecord } from '@/lib/domain/types';
+import { COLLECTION_LABEL, tracksApplication, type CollectionKey, type JobRecord } from '@/lib/domain/types';
 import { parseFilters, serializeFilters, NONE, type Facets, type JobFilters } from '@/lib/domain/filters';
 import { fetchJson, ApiClientError } from '@/components/api';
 import { Banner, Empty, Skeleton } from '@/components/feedback/feedback';
@@ -130,7 +130,7 @@ export function JobList({ collection }: { collection: CollectionKey }) {
         </nav>
       )}
 
-      <FilterSheet key={String(sheet) + qs} open={sheet} onClose={() => setSheet(false)} filters={filters} facets={data?.facets ?? { contract: [], mode: [], level: [], tech: [], priority: [] }} future={collection === 'future'} onApply={(f) => { setSheet(false); push({ ...f, q }); }} />
+      <FilterSheet key={String(sheet) + qs} open={sheet} onClose={() => setSheet(false)} filters={filters} facets={data?.facets ?? { contract: [], mode: [], level: [], tech: [], priority: [] }} future={!tracksApplication(collection)} onApply={(f) => { setSheet(false); push({ ...f, q }); }} />
     </section>
   );
 }

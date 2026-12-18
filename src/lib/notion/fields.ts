@@ -7,7 +7,7 @@ export type FieldKey =
   | 'workMode' | 'contract' | 'legacyStatus' | 'availability' | 'applicationStage' | 'analysisStage'
   | 'priority' | 'opportunityType' | 'evidenceUrl' | 'verifiedAt' | 'applicationConfirmation'
   | 'legacyNextAction' | 'notes' | 'doNotResubmit' | 'appliedOn' | 'operationalUpdatedAt'
-  | 'lastChecked' | 'followReason' | 'researchSituation';
+  | 'lastChecked' | 'followReason' | 'researchSituation' | 'backendRequired' | 'alsoWeb' | 'restrictions';
 
 interface FieldDef { names: string[]; types: string[]; label: string }
 
@@ -40,6 +40,9 @@ export const FIELD_DEFS: Record<FieldKey, FieldDef> = {
   lastChecked: { names: ['Última checagem'], types: ['date'], label: 'Última checagem' },
   followReason: { names: ['Motivo para acompanhar'], types: ['select'], label: 'Motivo para acompanhar' },
   researchSituation: { names: ['Situação da pesquisa'], types: ['select'], label: 'Situação da pesquisa' },
+  backendRequired: { names: ['Backend obrigatório'], types: ['checkbox'], label: 'Backend obrigatório' },
+  alsoWeb: { names: ['Também exige web'], types: ['select'], label: 'Também exige web' },
+  restrictions: { names: ['Restrições e lacunas'], types: ['rich_text'], label: 'Restrições e lacunas' },
 };
 
 /** Campos que a coleção deveria ter hoje (spec §7); ausentes aparecem no diagnóstico como informação. */
@@ -47,6 +50,8 @@ export const EXPECTED_TODAY: Record<CollectionKey, FieldKey[]> = {
   frontend: ['title', 'company', 'identifier', 'applicationUrl', 'legacyStatus', 'workMode', 'contract', 'legacyNextAction', 'doNotResubmit', 'appliedOn', 'operationalUpdatedAt'],
   fullstack: ['title', 'company', 'identifier', 'applicationUrl', 'source', 'stack', 'level', 'profile', 'workMode', 'contract', 'notes', 'lastChecked', 'availability', 'researchSituation', 'legacyStatus', 'legacyNextAction', 'doNotResubmit', 'operationalUpdatedAt', 'followReason'],
   future: ['title', 'company', 'applicationUrl', 'source', 'profile', 'level', 'stack', 'workMode', 'contract', 'followReason', 'researchSituation', 'notes', 'lastChecked'],
+  mobile: ['title', 'company', 'identifier', 'applicationUrl', 'source', 'stack', 'level', 'profile', 'workMode', 'contract', 'notes', 'lastChecked', 'researchSituation', 'backendRequired', 'alsoWeb', 'restrictions'],
+  senior: ['title', 'company', 'identifier', 'applicationUrl', 'source', 'stack', 'level', 'profile', 'workMode', 'contract', 'notes', 'lastChecked', 'researchSituation', 'backendRequired', 'alsoWeb', 'restrictions'],
 };
 
 export interface ResolvedField { key: FieldKey; name: string; id: string; type: string; options: string[] }
