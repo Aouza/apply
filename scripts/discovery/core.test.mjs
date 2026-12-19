@@ -18,6 +18,7 @@ test('deduplica empresa/cargo e não confunde empresas', () => {
 test('variação de cargo da mesma empresa/stack pede revisão, não vira nova automática', () => {
   assert.equal(Boolean(possibleDuplicate({ ...job, title: 'React Engineer - Brasil' }, [{ company: 'Empresa', title: 'React Developer LATAM' }])), true);
   assert.equal(Boolean(possibleDuplicate({ ...job, title: 'Golang React Developer' }, [{ company: 'Empresa', title: 'React Developer LATAM' }])), false);
+  assert.equal(Boolean(possibleDuplicate({ ...job, company: 'Bluelight Consulting', title: 'React Engineer Brazil' }, [{ company: 'Bluelight', title: 'Bluelight — React Engineer LATAM' }])), true);
 });
 test('Notion pagina integralmente e inclui a última página do histórico', async () => {
   const calls = [];

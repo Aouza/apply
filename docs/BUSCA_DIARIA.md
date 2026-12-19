@@ -42,6 +42,8 @@ Até 15 criações por execução. O excedente fica no relatório e será recons
 
 As vagas gravadas já aparecem em Pendências / Todas no Apply. A aba própria “Novas encontradas”, resumo da coleta na Home, botão no app e notificações não fazem parte desta entrega. Execução manual imediata fica disponível no GitHub Actions.
 
+A configuração dos secrets depende de autorização explícita para transferir o token local do Notion ao GitHub. Sem essa autorização, o código e o cron podem ser publicados e testados em dry-run, mas o cron com gravação permanece bloqueado por falta de credenciais. Foi cadastrado o alias explícito Bluelight Consulting → Bluelight para respeitar os registros antigos dessa empresa.
+
 ## Verificação
 
 `pnpm vagas:test`: formatos das três APIs, paginação Lever, deduplicação legada e por URL/cargo, geografia, recortes, escrita conservadora e validação de esquema. Antes de habilitar, executar dry-run real para conferir autenticação, leitura completa e saúde das fontes.

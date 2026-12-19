@@ -1,6 +1,8 @@
 // Standalone collector: public ATS endpoints only. No browser or application submission.
 export const fold = (s = '') => String(s).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 export const plain = (s = '') => String(s).replace(/<[^>]*>/g, ' ').replace(/&(?:nbsp|amp|lt|gt|quot);/g, ' ').replace(/\s+/g, ' ').trim();
+// Explicit alias from the existing inventory; do not guess unrelated company identities.
+const companyKey = (s) => ({ bluelightconsulting: 'bluelight' })[fold(s).replace(/[^a-z0-9]/g, '')] ?? fold(s).trim();
 export function canonical(url) {
   try {
     const u = new URL(url);
@@ -19,7 +21,7 @@ export function duplicate(job, rows) {
     if (link && link === canonical(r.url)) return true;
     // Legacy IDs may be UUIDs or prefixed by LinkedIn/InHire/etc.
     if (job.id && job.id.length >= 6 && (r.identifier.includes(job.id) || r.url.includes(job.id))) return true;
-    return fold(r.company) === fold(job.company) && fold(r.title).replace(/^.*? — /, '') === fold(job.title);
+    return companyKey(r.company) === companyKey(job.company) && fold(r.title).replace(/^.*? — /, '') === fold(job.title);
   });
 }
 export function possibleDuplicate(job, rows) {
@@ -29,7 +31,7 @@ export function possibleDuplicate(job, rows) {
     return technologies.sort().join('|');
   };
   const key = signature(job.title);
-  return key && rows.some((r) => fold(r.company) === fold(job.company) && signature(r.title) === key);
+  return key && rows.some((r) => companyKey(r.company) === companyKey(job.company) && signature(r.title) === key);
 }
 export async function queryAll(query) {
   const rows = [], cursors = new Set();
