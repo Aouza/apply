@@ -1,0 +1,9 @@
+{
+  "maxCreatesPerRun": 15,
+  "sources": [
+    { "type": "ashby", "board": "canals", "company": "Canals" },
+    { "type": "ashby", "board": "Commure", "company": "Commure" },
+    { "type": "lever", "board": "bluelightconsulting", "company": "Bluelight Consulting" },
+    { "type": "greenhouse", "board": "gympass", "company": "Wellhub" }
+  ]
+}

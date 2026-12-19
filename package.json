@@ -12,7 +12,9 @@
     "test": "vitest run",
     "schema:check": "tsx scripts/schema-check.mts",
     "schema:plan": "tsx scripts/schema-plan.mts",
-    "schema:apply": "tsx scripts/schema-apply.mts"
+    "schema:apply": "tsx scripts/schema-apply.mts",
+    "vagas:buscar": "node scripts/discovery/run.mjs",
+    "vagas:test": "node --test scripts/discovery/core.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.22",

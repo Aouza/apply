@@ -6,3 +6,5 @@ node_modules
 next-env.d.ts
 coverage
 test-results
+
+reports/vagas/

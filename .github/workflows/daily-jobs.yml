@@ -1,0 +1,51 @@
+name: Busca diaria de vagas
+
+on:
+  schedule:
+    # 11:17 UTC = 08:17 America/Sao_Paulo (UTC-3). Horário aproximado.
+    - cron: '17 11 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Somente relatório, sem gravar no Notion'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-job-discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Testar o coletor
+        run: node --test scripts/discovery/core.test.mjs
+      - name: Buscar e comparar com o histórico
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DATA_SOURCE_ID: ${{ secrets.NOTION_DATA_SOURCE_ID }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        shell: bash
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            node scripts/discovery/run.mjs --dry-run
+          else
+            node scripts/discovery/run.mjs --write
+          fi
+      - name: Guardar relatório de anúncios públicos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: busca-vagas-${{ github.run_id }}
+          path: reports/vagas/latest.json
+          retention-days: 14
+          if-no-files-found: warn
