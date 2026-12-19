@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: '24'
       - name: Testar o coletor
-        run: node --test scripts/discovery/core.test.mjs
+        run: node --test scripts/discovery/core.test.mjs scripts/discovery/feeds.test.mjs
       - name: Buscar e comparar com o histórico
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}

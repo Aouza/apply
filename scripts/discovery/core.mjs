@@ -1,6 +1,10 @@
 // Standalone collector: public ATS endpoints only. No browser or application submission.
 export const fold = (s = '') => String(s).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-export const plain = (s = '') => String(s).replace(/<[^>]*>/g, ' ').replace(/&(?:nbsp|amp|lt|gt|quot);/g, ' ').replace(/\s+/g, ' ').trim();
+export function plain(s = '') {
+  let value = String(s);
+  for (let i = 0; i < 2; i++) value = value.replace(/&(?:nbsp|amp|lt|gt|quot|apos);/g, (entity) => ({ '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" })[entity]);
+  return value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+}
 // Explicit alias from the existing inventory; do not guess unrelated company identities.
 const companyKey = (s) => ({ bluelightconsulting: 'bluelight' })[fold(s).replace(/[^a-z0-9]/g, '')] ?? fold(s).trim();
 export function canonical(url) {
@@ -47,14 +51,16 @@ export async function queryAll(query) {
 }
 export function triage(job) {
   const title = fold(job.title), body = fold(job.description), location = fold(job.location);
+  if (/banco de (?:talentos|curriculos)|talent pool/.test(title)) return { eligible: false, reason: 'Banco de talentos; sem vaga específica' };
   const react = /\breact(?:\s*\.\s*js|js)?\b|\bnext\.?js\b|\bnextjs\b/.test(body + ' ' + title);
   if (!react) return { eligible: false, reason: 'Sem React/Next.js explícito' };
   if (!/front[ -]?end|full[ -]?stack|mobile|react|software|desenvolv|engineer/.test(title)) return { eligible: false, reason: 'Cargo fora do desenvolvimento' };
+  if (/\bqa\b|quality|analista.*test|test(?:ing)?\s+engineer|support|sales|devops|data engineer|solutions engineer/.test(title)) return { eligible: false, reason: 'Função fora do desenvolvimento web/mobile' };
   if (/\b(staff|principal|lead|head|manager|diretor|gerente|estagio|intern|junior|jr\.?|backend|back-end)\b/.test(title)) return { eligible: false, reason: 'Nível ou cargo fora do foco' };
   const fullstack = /full[ -]?stack/.test(title);
   const mobile = /mobile|react native/.test(title);
   const frontend = /front[ -]?end|\bui\b/.test(title);
-  const senior = /\bsenior\b|\bsr\b/.test(title) || /\bsenior\s+(?:full[ -]?stack|software|web|mobile|front[ -]?end)\s+(?:engineer|developer)\b/.test(body);
+  const senior = /\bsenior\b|\bsr\b/.test(title) || /\bsenior\s+(?:(?:full[ -]?stack|software|web|mobile|front[ -]?end|application)\s+){1,3}(?:engineer|developer)\b/.test(body);
   if (senior && (fullstack || (!frontend && !mobile))) return { eligible: false, reason: 'Sênior sem escopo explícito frontend/mobile' };
   const brazil = /brazil|brasil|sao paulo|porto alegre|latam|latin america|south america|worldwide|anywhere|global|americas/.test(location);
   if (!brazil) return { eligible: false, reason: 'Elegibilidade geográfica não comprovada na localização' };
@@ -92,6 +98,7 @@ export async function collect(source, request) {
   const jobs = [];
   for (let skip = 0; skip <= 10000; skip += 100) {
     const payload = await request(endpoint(source, skip));
+    if (source.type === 'greenhouse' && Number.isInteger(payload.meta?.total) && payload.meta.total > payload.jobs?.length) throw new Error('Greenhouse: resultado incompleto');
     const batch = normalize(source, payload);
     jobs.push(...batch);
     if (source.type !== 'lever' || payload.length < 100) return jobs;

@@ -1,6 +1,7 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { collect, duplicate, possibleDuplicate, queryAll, triage, properties, validateSchema } from './core.mjs';
+import { discoverBoards, mergeSources, collectFeed, collectSmart } from './feeds.mjs';
 
 const args = process.argv.slice(2);
 const write = args.includes('--write');
@@ -10,7 +11,7 @@ try { process.loadEnvFile(envArg ?? '.env.local'); } catch (e) { if (envArg || e
 const config = JSON.parse(await readFile(new URL('./sources.json', import.meta.url), 'utf8'));
 if (!Number.isInteger(config.maxCreatesPerRun) || config.maxCreatesPerRun < 1 || config.maxCreatesPerRun > 50) throw new Error('Limite de criação inválido');
 const reportPath = resolve('reports/vagas/latest.json');
-const report = { startedAt: new Date().toISOString(), mode: write ? 'write' : 'dry-run', historyChecked: false, sources: [], candidates: [], possibleDuplicates: [], duplicates: 0, rejected: 0, created: 0, deferred: 0, errors: [] };
+const report = { startedAt: new Date().toISOString(), mode: write ? 'write' : 'dry-run', historyChecked: false, historyCount: 0, sources: [], manualSources: [], candidates: [], possibleDuplicates: [], duplicates: 0, rejected: 0, rejectionReasons: {}, created: 0, deferred: 0, errors: [] };
 const centralId = '4251ca8eab2e817099dd000b1d327957';
 const sourceId = process.env.NOTION_DATA_SOURCE_ID ?? process.env.NOTION_FRONTEND_DATA_SOURCE_ID ?? '';
 const token = process.env.NOTION_TOKEN;
@@ -37,15 +38,22 @@ async function main() {
   if (write && (!token || !sourceId)) throw new Error('Gravação exige NOTION_TOKEN e NOTION_DATA_SOURCE_ID');
   const rows = token && sourceId ? await history() : [];
   report.historyChecked = Boolean(token && sourceId);
+  report.historyCount = rows.length;
+  const discovery = config.discoverFromNotion ? discoverBoards(rows) : { sources: [], manual: [] };
+  report.manualSources = discovery.manual;
+  const sources = mergeSources(config.sources, discovery.sources);
   if (write) validateSchema(await notion(`data_sources/${sourceId}`));
   const seen = [...rows];
-  for (const source of config.sources.filter((s) => s.enabled !== false)) {
+  for (const source of sources) {
     try {
-      const jobs = await collect(source, request);
+      const jobs = source.type === 'smartrecruiters' ? await collectSmart(source, request) : ['github', 'remotive', 'jobicy'].includes(source.type) ? await collectFeed(source, request) : await collect(source, request);
       report.sources.push({ type: source.type, board: source.board, company: source.company, status: 'ok', fetched: jobs.length });
       for (const job of jobs) {
         const decision = triage(job);
-        if (!decision.eligible) { report.rejected++; continue; }
+        if (!decision.eligible || job.company === 'Empresa a confirmar') {
+          const reason = decision.eligible ? 'Empresa não identificada no anúncio' : decision.reason;
+          report.rejected++; report.rejectionReasons[reason] = (report.rejectionReasons[reason] ?? 0) + 1; continue;
+        }
         if (duplicate(job, seen)) { report.duplicates++; continue; }
         if (possibleDuplicate(job, seen)) { report.possibleDuplicates.push(job); continue; }
         seen.push({ ...job, identifier: job.id });

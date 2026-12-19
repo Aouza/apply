@@ -14,7 +14,7 @@
     "schema:plan": "tsx scripts/schema-plan.mts",
     "schema:apply": "tsx scripts/schema-apply.mts",
     "vagas:buscar": "node scripts/discovery/run.mjs",
-    "vagas:test": "node --test scripts/discovery/core.test.mjs"
+    "vagas:test": "node --test scripts/discovery/core.test.mjs scripts/discovery/feeds.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.22",

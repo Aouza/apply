@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonical, duplicate, possibleDuplicate, queryAll, triage, normalize, collect, properties, validateSchema, REQUIRED_SCHEMA } from './core.mjs';
+import { plain, canonical, duplicate, possibleDuplicate, queryAll, triage, normalize, collect, properties, validateSchema, REQUIRED_SCHEMA } from './core.mjs';
 
 const job = { id: 'abcdef-123456', company: 'Empresa', title: 'Frontend React Pleno', location: 'Brazil, Remote', description: 'React e TypeScript', url: 'https://jobs.lever.co/empresa/abcdef-123456' };
 test('normaliza tracking e /apply, mas preserva identificador da requisição', () => {
@@ -43,8 +43,13 @@ test('sênior só frontend/mobile explícito, fullstack pleno secundário', () =
   assert.equal(triage({ ...job, title: 'Senior React Native Mobile Engineer' }).area, 'Mobile');
   assert.equal(triage({ ...job, title: 'Senior Full Stack Engineer' }).eligible, false);
   assert.equal(triage({ ...job, title: 'Fullstack Web Engineer', description: 'React. We are hiring a Senior Web Engineer.' }).eligible, false);
+  assert.equal(triage({ ...job, title: 'Fullstack Web Engineer', description: 'React. Senior Web Application Engineer.' }).eligible, false);
   assert.equal(triage({ ...job, title: 'Senior Software Engineer' }).eligible, false);
   assert.equal(triage({ ...job, title: 'Fullstack Pleno' }).area, 'Full Stack');
+});
+test('exclui banco e limpa HTML escapado antes de guardar descrição', () => {
+  assert.equal(triage({ ...job, title: 'React Developer - Banco de currículos' }).eligible, false);
+  assert.equal(plain('&lt;p class=&quot;data&quot;&gt;React &amp; Next.js&lt;/p&gt;'), 'React & Next.js');
 });
 test('localização desconhecida/US exclusivo não vira elegível por ser remoto', () => {
   assert.equal(triage({ ...job, location: 'United States - Remote' }).eligible, false);
@@ -53,6 +58,7 @@ test('localização desconhecida/US exclusivo não vira elegível por ser remoto
 });
 test('não inventa senioridade de título genérico', () => {
   assert.equal(triage({ ...job, title: 'Software Engineer' }).seniority, 'A confirmar');
+  assert.equal(triage({ ...job, title: 'Analista de Testes Mobile Pleno' }).eligible, false);
 });
 test('normaliza formatos das três fontes e exclui Ashby não listado', () => {
   const a = normalize({ type: 'ashby', company: 'A', board: 'a' }, { jobs: [{ title: 'Frontend', jobUrl: job.url, location: 'US', secondaryLocations: [{ location: 'Brazil' }], descriptionPlain: 'React' }, { isListed: false }] });
